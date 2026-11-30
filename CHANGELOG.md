@@ -1,0 +1,146 @@
+# Changelog
+
+## [1.28.0](https://github.com/Covai-Labs/ace/compare/v1.27.1...v1.28.0) (2026-11-28)
+
+
+### Features
+
+* add includeLink option and update Chrome extension name ([#227](https://github.com/Covai-Labs/ace/issues/227)) ([621a3dc](https://github.com/Covai-Labs/ace/commit/621a3dc08fe15cff78441a6ec8055f66e4c89070))
+* **parser:** add Dola (dola.com) parser and transfer target support ([#224](https://github.com/Covai-Labs/ace/issues/224)) ([2fa9930](https://github.com/Covai-Labs/ace/commit/2fa9930d365946eb34cb78c25f4409c28a8776cc))
+* **png:** split long PNG exports into crisp parts (ZIP) by default ([#222](https://github.com/Covai-Labs/ace/issues/222)) ([168e466](https://github.com/Covai-Labs/ace/commit/168e466c71703f940c976afada4284b476a49a3c))
+
+
+### Bug Fixes
+
+* **google-search-ai:** strip highlight boundary labels and unwrap &lt;mark&gt; tags ([#228](https://github.com/Covai-Labs/ace/issues/228)) ([e544f62](https://github.com/Covai-Labs/ace/commit/e544f6286f061e38bd62ec5d9c8024c49f2a8176))
+
+## [1.27.1](https://github.com/Covai-Labs/ace/compare/v1.27.0...v1.27.1) (2026-11-27)
+
+
+### Bug Fixes
+
+* persist ToC & page break settings and sync Copy Chat export options ([#218](https://github.com/Covai-Labs/ace/issues/218)) ([4682dce](https://github.com/Covai-Labs/ace/commit/4682dcef8896e928f4dabda4a9ff97fc5a15d33a))
+* **preview:** render Word (.doc) format in preview iframe ([#221](https://github.com/Covai-Labs/ace/issues/221)) ([1b141f6](https://github.com/Covai-Labs/ace/commit/1b141f6b4dd93dfa1ffeb41aaf6cbeee553caf3a))
+
+## [1.27.0](https://github.com/Covai-Labs/ace/compare/v1.26.2...v1.27.0) (2026-11-26)
+
+
+### Features
+
+* **ui:** redesign popup with tabs, extraction mode, options popover, and shortcuts ([#212](https://github.com/Covai-Labs/ace/issues/212)) ([2780afa](https://github.com/Covai-Labs/ace/commit/2780afa2298d4f3c1fa13d490b0d4709f829f4ab))
+* **ui:** redesign workspace with framed code card, open-webui format, and shortcuts ([#213](https://github.com/Covai-Labs/ace/issues/213)) ([346a6ef](https://github.com/Covai-Labs/ace/commit/346a6ef8a069fd660b4effb028e5b308a899ad66))
+* **ui:** unified theme tokens, tooltip/shortcut utilities, and browser commands ([#210](https://github.com/Covai-Labs/ace/issues/210)) ([5d72a1b](https://github.com/Covai-Labs/ace/commit/5d72a1b5bcbdbda0012ea53b274d18a7a129e266))
+
+
+### Bug Fixes
+
+* **ci:** use local workspace decant-core in release builds ([#217](https://github.com/Covai-Labs/ace/issues/217)) ([358def3](https://github.com/Covai-Labs/ace/commit/358def34751a0508e0bb26ec8903fb956603a993))
+* **ui:** declutter popup with inline options accordion, larger size, and icon/dot fixes ([#214](https://github.com/Covai-Labs/ace/issues/214)) ([6f301c9](https://github.com/Covai-Labs/ace/commit/6f301c9e8c477e03699db5669ffafe9b86a3f488))
+* **ui:** options theme tokens & compact single-row workspace redesign ([#215](https://github.com/Covai-Labs/ace/issues/215)) ([9da4ca2](https://github.com/Covai-Labs/ace/commit/9da4ca282d5bb94acfdbedc29a789f725cb3e060))
+
+## [1.26.2](https://github.com/Covai-Labs/ace/compare/v1.26.1...v1.26.2) (2026-11-26)
+
+
+### Bug Fixes
+
+* **perplexity:** paginate thread API, extract Sources links, and clean DOM timestamps ([#209](https://github.com/Covai-Labs/ace/issues/209)) ([9f11245](https://github.com/Covai-Labs/ace/commit/9f1124571db9096e1b4ecb0f7c4c8f3cd03ebe4e))
+* preferences .doc option, Search AI entity links, and AI Studio virtualized turns ([#207](https://github.com/Covai-Labs/ace/issues/207)) ([74032cc](https://github.com/Covai-Labs/ace/commit/74032cc5165122b7cb563f10e9319f001adf8631))
+* **qwen:** add API-first extraction and multi-block DOM fallback ([#208](https://github.com/Covai-Labs/ace/issues/208)) ([4264bd6](https://github.com/Covai-Labs/ace/commit/4264bd66b9ddfe47a5417f36a84e48ff2066b4c6))
+
+## [1.26.1](https://github.com/Covai-Labs/ace/compare/v1.26.0...v1.26.1) (2026-11-25)
+
+
+### Bug Fixes
+
+* **transfer:** percent-encode spaces as %20 in PKM app URIs ([#203](https://github.com/Covai-Labs/ace/issues/203)) ([84d1ca3](https://github.com/Covai-Labs/ace/commit/84d1ca3cb68a39ba210dc397c7e34c891890f541))
+
+## [1.26.0](https://github.com/Covai-Labs/ace/compare/v1.25.1...v1.26.0) (2026-11-20)
+
+
+### Features
+
+* **export:** add Open-WebUI JSON export format ([#200](https://github.com/Covai-Labs/ace/issues/200)) ([594166d](https://github.com/Covai-Labs/ace/commit/594166db474476593f73ff6c4a8114903ca5ed6e))
+
+
+### Bug Fixes
+
+* **claude:** support incognito and modern assistant DOM selectors ([#199](https://github.com/Covai-Labs/ace/issues/199)) ([f8cecad](https://github.com/Covai-Labs/ace/commit/f8cecada6da612a851ab0f660c26eeea258aedf1))
+* **decant:** synchronize standalone lockfile, format core files, and fix sync release convention ([#186](https://github.com/Covai-Labs/ace/issues/186)) ([45107f4](https://github.com/Covai-Labs/ace/commit/45107f43e319d6777124f014a4e121f390b34c6c))
+* **export:** resolve PDF negative padding alignment and support full-bleed theme background ([#198](https://github.com/Covai-Labs/ace/issues/198)) ([781ef4f](https://github.com/Covai-Labs/ace/commit/781ef4fedd1bbb326abfe62b442bfceaf93f04fe))
+* **legal:** split FOSS linking exception from LICENSE for SPDX detection ([#188](https://github.com/Covai-Labs/ace/issues/188)) ([3a17981](https://github.com/Covai-Labs/ace/commit/3a1798123be5088ad12f8c5d4246d7e30042ae3e))
+
+## [1.25.1](https://github.com/Covai-Labs/ace/compare/v1.25.0...v1.25.1) (2026-11-10)
+
+
+### Bug Fixes
+
+* **quality:** address Sonar security, unhandled promises, and a11y label issues ([#180](https://github.com/Covai-Labs/ace/issues/180)) ([39e8844](https://github.com/Covai-Labs/ace/commit/39e8844d03d5c590ac95df5416cdbeac23ff59f2))
+
+## [1.25.0](https://github.com/Covai-Labs/ace/compare/v1.24.0...v1.25.0) (2026-11-06)
+
+
+### Features
+
+* **article:** add web article extraction engine selection and modernize popup banner ([#174](https://github.com/Covai-Labs/ace/issues/174)) ([39124da](https://github.com/Covai-Labs/ace/commit/39124da6b799a05938f60ee045c383336e25d956))
+
+
+### Bug Fixes
+
+* **ci:** prevent shell injection from commit author metadata in sync-decant workflow ([#161](https://github.com/Covai-Labs/ace/issues/161)) ([5a2a653](https://github.com/Covai-Labs/ace/commit/5a2a653f271c1d2a7216b6e77c4bda12ca8f595a))
+* **decant-core:** harden parsers and utilities against ReDoS and nested complexity ([#165](https://github.com/Covai-Labs/ace/issues/165)) ([a477349](https://github.com/Covai-Labs/ace/commit/a4773497e8e578adc8f86d86f2ead28c2860aa55))
+* **duck-ai:** register DuckAIParser in content scripts and manifest ([#170](https://github.com/Covai-Labs/ace/issues/170)) ([#171](https://github.com/Covai-Labs/ace/issues/171)) ([ff3d343](https://github.com/Covai-Labs/ace/commit/ff3d343d6933127327b74ba9cdd513f3e511412c))
+* **formatters:** harden markdown regexes and tag stripping against ReDoS ([#166](https://github.com/Covai-Labs/ace/issues/166)) ([d7e2e05](https://github.com/Covai-Labs/ace/commit/d7e2e05d4bec2520ed296e0e75ba4ee170b7b5a1))
+* **security:** resolve image formatter XSS and test server path traversal ([#164](https://github.com/Covai-Labs/ace/issues/164)) ([1c44758](https://github.com/Covai-Labs/ace/commit/1c4475849c641252d81f0b4842eb3391081e8772))
+* **security:** resolve SARIF security vulnerabilities and privacy leaks ([#163](https://github.com/Covai-Labs/ace/issues/163)) ([37ca9ab](https://github.com/Covai-Labs/ace/commit/37ca9ab2b9b2249d7e98775f41e476f618eaf720))
+
+## [1.24.0](https://github.com/Covai-Labs/ace/compare/v1.23.1...v1.24.0) (2026-10-26)
+
+
+### Features
+
+* **permissions:** migrate downloads and clipboardWrite to optional permissions ([#159](https://github.com/Covai-Labs/ace/issues/159)) ([94e53d6](https://github.com/Covai-Labs/ace/commit/94e53d653fa426139f228fe777b56f538f9863e8))
+
+## [1.23.1](https://github.com/Covai-Labs/ace/compare/v1.23.0...v1.23.1) (2026-10-24)
+
+
+### Bug Fixes
+
+* **chatgpt,downloads:** fix ChatGPT preview on Firefox and defer blob URL revocation ([#153](https://github.com/Covai-Labs/ace/issues/153)) ([#154](https://github.com/Covai-Labs/ace/issues/154)) ([7d979d5](https://github.com/Covai-Labs/ace/commit/7d979d5dd182accba1cbeeb35e081d79098f550e))
+* **ci:** resolve SonarCloud source-test path overlap and add CodeQL workflow_dispatch ([#147](https://github.com/Covai-Labs/ace/issues/147)) ([11996e5](https://github.com/Covai-Labs/ace/commit/11996e55c3fc90090f119f450ae461806ab5a410))
+* **google-search-ai:** preserve citation chips, RHS sources, and align multi-turn queries ([#109](https://github.com/Covai-Labs/ace/issues/109)) ([#156](https://github.com/Covai-Labs/ace/issues/156)) ([b8c3ecd](https://github.com/Covai-Labs/ace/commit/b8c3ecd31ea7289bcdca9707fda1ee1b78a653eb))
+
+## [1.23.0](https://github.com/Covai-Labs/ace/compare/v1.22.0...v1.23.0) (2026-10-20)
+
+
+### Features
+
+* add multi-tab batch chat export and LLM synthesis ([#144](https://github.com/Covai-Labs/ace/issues/144)) ([d71a8b1](https://github.com/Covai-Labs/ace/commit/d71a8b10338f9af31eb234a458eef8a56d8fea7e))
+
+
+### Bug Fixes
+
+* **batch:** add downloads permission, update synthesis prompt, and position batch at top of popup ([#146](https://github.com/Covai-Labs/ace/issues/146)) ([031aba1](https://github.com/Covai-Labs/ace/commit/031aba1a3e98d0cb331d7fc74921ec137fee8ff1))
+* **decant:** restore standard prettier formatting and config for decant-core ([f5664de](https://github.com/Covai-Labs/ace/commit/f5664deba4cd436a559a0406c1bc074a9f3d180c))
+* **decant:** sync package-lock with standalone dependencies ([3294267](https://github.com/Covai-Labs/ace/commit/32942679cd01c40e25cac2076e9147b49ca3b361))
+* **decant:** update decant-core README note and isolate format check ([b85fcc4](https://github.com/Covai-Labs/ace/commit/b85fcc4e457dcd9c0d35802d1ab4e43c6ce11d2e))
+* **gemini:** preserve linked text and images in html and pdf exports ([#110](https://github.com/Covai-Labs/ace/issues/110)) ([#140](https://github.com/Covai-Labs/ace/issues/140)) ([e47b37d](https://github.com/Covai-Labs/ace/commit/e47b37d99ea3a01d5b5c33f0bd412ccc6afa4bfb))
+* **security:** update scanner exclusions, sanitize test fixture, and add secret prevention test ([#141](https://github.com/Covai-Labs/ace/issues/141)) ([ded1a50](https://github.com/Covai-Labs/ace/commit/ded1a50cee765594bfc3ffa4d87a2991ea707fc2))
+
+## [1.22.0](https://github.com/Covai-Labs/ace/compare/v1.21.0...v1.22.0) (2026-10-14)
+
+
+### Features
+
+* **ci:** migrate to release-please automation and extension packaging ([#115](https://github.com/Covai-Labs/ace/issues/115)) ([423f338](https://github.com/Covai-Labs/ace/commit/423f3383f4038ab2c9d06844bc90c06c75c5fcdb))
+* option to leave attached files out of exports ([#100](https://github.com/Covai-Labs/ace/issues/100)) ([#119](https://github.com/Covai-Labs/ace/issues/119)) ([4952b03](https://github.com/Covai-Labs/ace/commit/4952b03d2dde10ee26af6d4a5261eea89a100d18))
+* reflect user default export format in context menu ([#111](https://github.com/Covai-Labs/ace/issues/111)) ([#125](https://github.com/Covai-Labs/ace/issues/125)) ([e9f2677](https://github.com/Covai-Labs/ace/commit/e9f26772d6ea8657b01a1b4eb0ee6b5ef9c1aac3))
+* **web:** add featured-on page with Launchpadly backlink ([df59986](https://github.com/Covai-Labs/ace/commit/df5998695dcc812c2296122b830d9255e26a3021))
+* **web:** add PeerPush backlink to featured-on page ([1b507bd](https://github.com/Covai-Labs/ace/commit/1b507bdf90343fe23201a263c87cf8aa7c600390))
+
+
+### Bug Fixes
+
+* **chatgpt:** support export in logged-out / anonymous session ([#96](https://github.com/Covai-Labs/ace/issues/96)) ([#127](https://github.com/Covai-Labs/ace/issues/127)) ([3b8a70a](https://github.com/Covai-Labs/ace/commit/3b8a70a67b66d21331e21f6040053cd34aa77500))
+* **html:** keep underscores inside words out of emphasis ([#120](https://github.com/Covai-Labs/ace/issues/120)) ([ea9877b](https://github.com/Covai-Labs/ace/commit/ea9877bff9ea007648f2ecbf3333187ae4e14435))
+* inline conversation images and improve formatting in Word (.doc) exports ([#113](https://github.com/Covai-Labs/ace/issues/113)) ([#126](https://github.com/Covai-Labs/ace/issues/126)) ([1758470](https://github.com/Covai-Labs/ace/commit/1758470b1c2084f83c55a42231c6337e169d062d))
+* update installation instructions for AI Chat Exporter to clarify Edge compatibility ([7111410](https://github.com/Covai-Labs/ace/commit/7111410b155398e905bb2afac62b1c77290bc438))

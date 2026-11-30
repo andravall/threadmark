@@ -1,0 +1,386 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Threadmark Workspace</title>
+    <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16x16.png" />
+    <link rel="shortcut icon" href="/icons/favicon.ico" />
+    <link rel="stylesheet" href="preview.css" />
+  </head>
+  <body>
+    <div class="preview-container">
+      <header class="preview-header">
+        <div class="header-single-row">
+          <div class="header-main">
+            <img src="/icons/icon48.png" alt="Threadmark" class="preview-brand-mark" width="22" height="22" />
+            <div class="preview-filename-wrapper">
+              <input
+                type="text"
+                id="preview-filename-input"
+                class="preview-filename-input"
+                placeholder="Export Filename"
+                title="Edit filename"
+                aria-label="Export Filename"
+                data-i18n-placeholder="filenamePlaceholder"
+                data-i18n-title="filenameTooltip"
+                autocomplete="off"
+                spellcheck="false"
+              />
+              <span id="preview-title" class="hidden">Chat Title</span>
+            </div>
+          </div>
+
+          <div class="header-toolbar">
+            <div class="format-control-group">
+              <select
+                id="format-tabs"
+                class="transfer-select"
+                aria-label="Preview & Export Format"
+                data-tooltip="Format (1-9)"
+              >
+                <option value="html-render">HTML Live</option>
+                <option value="html-source">HTML Code</option>
+                <option value="markdown">Markdown</option>
+                <option value="text">Plain Text</option>
+                <option value="json">JSON</option>
+                <option value="openwebui">Open-WebUI JSON</option>
+                <option value="doc">Word (.doc)</option>
+                <option value="png">Image (.png)</option>
+                <option value="pdf">PDF (.pdf)</option>
+              </select>
+            </div>
+
+            <div class="options-menu-group">
+              <button
+                id="options-menu-btn"
+                class="options-menu-btn"
+                type="button"
+                data-tooltip="Options"
+                data-shortcut="P"
+                aria-haspopup="true"
+                aria-expanded="false"
+              >
+                <svg viewBox="0 0 24 24" class="icon" aria-hidden="true">
+                  <path
+                    d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"
+                  />
+                </svg>
+                <span data-i18n="exportOptions">Options</span>
+              </button>
+              <div id="options-menu" class="options-menu hidden" role="menu">
+                <div class="options-menu-item options-menu-numbering">
+                  <span class="transfer-label">Theme</span>
+                  <select
+                    id="preview-theme-select"
+                    class="transfer-select"
+                    title="Switch Theme"
+                    aria-label="Switch Theme"
+                  >
+                    <option value="system">System</option>
+                    <option value="modern-light">Editorial Light</option>
+                    <option value="modern-dark">Obsidian Dark</option>
+                    <option value="github-light">GitHub Light</option>
+                    <option value="github-dark">GitHub Dark</option>
+                    <option value="nord">Nord</option>
+                    <option value="dracula">Dracula</option>
+                    <option value="solarized-light">Solarized Light</option>
+                    <option value="solarized-dark">Solarized Dark</option>
+                    <option value="catppuccin">Catppuccin</option>
+                    <option value="monokai">Monokai</option>
+                    <option value="synthwave">Synthwave</option>
+                    <option value="gruvbox">Gruvbox</option>
+                  </select>
+                </div>
+                <label class="options-menu-item checkbox-label">
+                  <input type="checkbox" id="include-images-checkbox" checked />
+                  <span data-i18n="includeImages">Images</span>
+                </label>
+                <label class="options-menu-item checkbox-label">
+                  <input type="checkbox" id="include-attachments-checkbox" checked />
+                  <span data-i18n="includeAttachments">Files</span>
+                </label>
+                <label class="options-menu-item checkbox-label">
+                  <input type="checkbox" id="include-thinking-checkbox" checked />
+                  <span data-i18n="includeThinking">Thoughts</span>
+                </label>
+                <label class="options-menu-item checkbox-label">
+                  <input type="checkbox" id="include-timestamps-checkbox" />
+                  <span data-i18n="includeTimestamps">Dates</span>
+                </label>
+                <label class="options-menu-item checkbox-label">
+                  <input type="checkbox" id="include-toc-checkbox" />
+                  <span data-i18n="includeToc">Table of Contents</span>
+                </label>
+                <label class="options-menu-item checkbox-label" id="page-break-container">
+                  <input type="checkbox" id="page-break-prompt-checkbox" />
+                  <span data-i18n="pageBreakPerPrompt">Page Break</span>
+                </label>
+                <label class="options-menu-item checkbox-label" id="png-quality-container">
+                  <input type="checkbox" id="png-quality-checkbox" checked />
+                  <span data-i18n="highQualityPng">PNG 2x</span>
+                </label>
+                <label class="options-menu-item checkbox-label" id="png-split-container">
+                  <input type="checkbox" id="png-split-checkbox" checked />
+                  <span data-i18n="splitLongPng">Split PNG (ZIP)</span>
+                </label>
+                <div class="options-menu-item options-menu-numbering">
+                  <span class="transfer-label" data-i18n="messageNumberingLabel">Numbering</span>
+                  <select
+                    id="preview-numbering-select"
+                    class="transfer-select"
+                    title="Message Numbering"
+                    aria-label="Message Numbering"
+                  >
+                    <option value="off" data-i18n="messageNumberingOff">Off</option>
+                    <option value="per-message" data-i18n="messageNumberingPerMessage">
+                      Per Message
+                    </option>
+                    <option value="per-turn" data-i18n="messageNumberingPerTurn">Per Turn</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div class="transfer-dropdown-group">
+              <select
+                id="transfer-target-select"
+                class="hidden"
+                title="Transfer Target"
+                aria-label="Transfer Chat Context To"
+              >
+                <optgroup label="AI chats" data-i18n-label="transferGroupAiChats">
+                  <option value="claude">Claude</option>
+                  <option value="chatgpt">ChatGPT</option>
+                  <option value="gemini">Gemini</option>
+                  <option value="deepseek">DeepSeek</option>
+                  <option value="perplexity">Perplexity</option>
+                  <option value="qwen">Qwen</option>
+                  <option value="mistral">Mistral</option>
+                  <option value="lumo">Lumo</option>
+                  <option value="copilot">Copilot</option>
+                  <option value="meta">Meta AI</option>
+                  <option value="z_ai">Z.ai</option>
+                  <option value="grok">Grok</option>
+                  <option value="dola">Dola</option>
+                </optgroup>
+                <optgroup label="Note apps" data-i18n-label="transferGroupNoteApps">
+                  <option value="obsidian">Obsidian</option>
+                  <option value="logseq">Logseq</option>
+                  <option value="bear">Bear</option>
+                  <option value="noteplan">NotePlan</option>
+                  <option value="drafts">Drafts</option>
+                </optgroup>
+              </select>
+              <button
+                id="transfer-btn"
+                class="hidden"
+                type="button"
+                aria-hidden="true"
+                tabindex="-1"
+              ></button>
+              <button
+                id="transfer-menu-btn"
+                class="btn transfer-btn-highlight"
+                type="button"
+                data-tooltip="Transfer"
+                data-shortcut="T"
+                aria-haspopup="true"
+                aria-expanded="false"
+              >
+                <span data-i18n="transferBtn">Transfer</span>
+                <span class="caret-down" aria-hidden="true">▾</span>
+              </button>
+              <div id="transfer-menu" class="transfer-menu hidden" role="menu"></div>
+            </div>
+          </div>
+
+          <div class="action-buttons">
+            <button
+              id="turn-select-btn"
+              class="btn secondary-btn"
+              type="button"
+              data-tooltip="Select messages"
+              data-shortcut="M"
+            >
+              <svg viewBox="0 0 24 24" class="icon" aria-hidden="true">
+                <path
+                  d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-9 14l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"
+                />
+              </svg>
+              <span id="turn-select-btn-label"
+                >Messages (<span id="turn-count-badge">0</span>)</span
+              >
+            </button>
+            <button id="print-btn" class="btn secondary-btn hidden" type="button">
+              <svg viewBox="0 0 24 24" class="icon" aria-hidden="true">
+                <path
+                  d="M19 8H5c-1.66 0-3 1.34-3 3v6h4v4h12v-4h4v-6c0-1.66-1.34-3-3-3zm-3 11H8v-5h8v5zm3-7c-.55 0-1-.45-1-1s.45-1 1-1 1 .45 1 1-.45 1-1 1zm-1-9H6v4h12V3z"
+                />
+              </svg>
+              <span data-i18n="printSavePdf">Print / PDF</span>
+            </button>
+            <button
+              id="copy-btn"
+              class="btn secondary-btn"
+              type="button"
+              data-tooltip="Copy"
+              data-shortcut="C"
+            >
+              <svg viewBox="0 0 24 24" class="icon" aria-hidden="true">
+                <path
+                  d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"
+                />
+              </svg>
+              <span data-i18n="copyCode">Copy</span>
+            </button>
+            <button
+              id="download-btn"
+              class="btn primary-btn"
+              type="button"
+              data-tooltip="Download"
+              data-shortcut="D"
+            >
+              <svg viewBox="0 0 24 24" class="icon" aria-hidden="true">
+                <path
+                  d="M19 12v7H5v-7H3v7c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2v-7h-2zm-6 .67l2.59-2.58L17 11.5l-5 5-5-5 1.41-1.41L11 12.67V3h2v9.67z"
+                />
+              </svg>
+              <span id="download-btn-text" data-i18n="downloadFile">Download</span>
+            </button>
+          </div>
+
+          <div class="meta-actions">
+            <button
+              id="workspace-shortcuts-btn"
+              class="btn secondary-btn icon-only-btn"
+              type="button"
+              aria-label="Keyboard Shortcuts"
+              data-tooltip="Shortcuts"
+              data-shortcut="?"
+            >
+              <svg viewBox="0 0 24 24" class="icon" aria-hidden="true">
+                <path
+                  d="M20 5H4c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm-9 3h2v2h-2V8zm0 3h2v2h-2v-2zM8 8h2v2H8V8zm0 3h2v2H8v-2zm-1 2H5v-2h2v2zm0-3H5V8h2v2zm9 7H8v-2h8v2zm0-4h-2v-2h2v2zm0-3h-2V8h2v2zm3 3h-2v-2h2v2zm0-3h-2V8h2v2z"
+                />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div id="png-warning-banner" class="png-warning-banner hidden" data-i18n="pngWarning">
+          Long chats take longer as PNG. PDF or Markdown is instant.
+        </div>
+
+        <span id="print-hint" class="print-hint hidden"
+          >Enable "Background graphics" in print settings for colored themes.</span
+        >
+      </header>
+
+      <main class="preview-main">
+        <aside id="turn-selector-drawer" class="turn-selector-drawer hidden">
+          <div class="drawer-header">
+            <div class="drawer-header-top">
+              <h3 data-i18n="turnSelectorTitle">Select Messages</h3>
+              <button
+                id="turn-drawer-close-btn"
+                class="drawer-close-btn"
+                type="button"
+                title="Close"
+                data-i18n-title="closeSelector"
+              >
+                &times;
+              </button>
+            </div>
+            <div class="drawer-actions">
+              <button id="turn-select-all-btn" class="drawer-btn" type="button" data-i18n="selectAll">
+                All
+              </button>
+              <button
+                id="turn-select-prompts-btn"
+                class="drawer-btn"
+                type="button"
+                data-i18n="selectPrompts"
+              >
+                Prompts
+              </button>
+              <button
+                id="turn-select-responses-btn"
+                class="drawer-btn"
+                type="button"
+                data-i18n="selectResponses"
+              >
+                Responses
+              </button>
+              <button
+                id="turn-deselect-all-btn"
+                class="drawer-btn"
+                type="button"
+                data-i18n="deselectAll"
+              >
+                None
+              </button>
+              <button
+                id="turn-done-btn"
+                class="drawer-btn drawer-btn-primary"
+                type="button"
+                data-i18n="done"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+          <div class="drawer-hint" data-i18n="turnSelectorHint">Shift+Click for range</div>
+          <div id="turn-list-container" class="turn-list-container"></div>
+          <div class="drawer-footer">
+            <button
+              id="turn-done-bottom-btn"
+              class="btn primary-btn drawer-done-full"
+              type="button"
+              data-i18n="doneSelecting"
+            >
+              Done
+            </button>
+          </div>
+        </aside>
+
+        <div class="code-wrapper" id="code-wrapper">
+          <div class="code-card">
+            <div class="code-card-toolbar">
+              <span id="code-format-label" class="code-format-label">MARKDOWN</span>
+              <div class="code-card-actions">
+                <button
+                  id="code-wrap-btn"
+                  class="code-mini-btn active"
+                  type="button"
+                  data-tooltip="Line wrap"
+                >
+                  Wrap
+                </button>
+                <button
+                  id="code-card-copy-btn"
+                  class="code-mini-btn"
+                  type="button"
+                  data-tooltip="Copy"
+                  data-shortcut="C"
+                >
+                  Copy
+                </button>
+              </div>
+            </div>
+            <pre><code id="preview-code" class="code-wrap-active" data-i18n="loadingContent">Loading...</code></pre>
+          </div>
+        </div>
+
+        <div class="render-wrapper hidden" id="render-wrapper">
+          <iframe
+            id="preview-rendered"
+            sandbox="allow-scripts allow-modals allow-same-origin"
+          ></iframe>
+        </div>
+      </main>
+    </div>
+    <script type="module" src="preview.js"></script>
+  </body>
+</html>

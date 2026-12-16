@@ -10,6 +10,11 @@ body {
   height: 100vh;
   font-family: var(--font-sans);
   background-color: var(--bg-color);
+  background-image:
+    linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+  background-size: 20px 20px;
+  border-top: 2px solid var(--scan-color);
   color: var(--text-primary);
   display: flex;
   flex-direction: column;
@@ -67,13 +72,14 @@ body {
 }
 
 .sp-status-badge {
-  font-size: 11px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
   font-weight: 600;
-  color: var(--text-secondary);
-  background-color: var(--card-bg);
+  color: var(--scan-color);
+  background-color: var(--scan-soft);
   padding: 3px 8px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border-color);
+  border-radius: 3px;
+  border: 1px solid var(--scan-border);
   max-width: 120px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -81,9 +87,9 @@ body {
 }
 
 .sp-icon-btn {
-  background: transparent;
+  background: var(--card-bg);
   color: var(--text-secondary);
-  border: 1px solid transparent;
+  border: 1px solid var(--border-color);
   border-radius: var(--radius-sm);
   width: 28px;
   height: 28px;
@@ -99,9 +105,9 @@ body {
 }
 
 .sp-icon-btn:hover {
-  background: var(--card-bg);
-  border-color: var(--border-color);
-  color: var(--text-primary);
+  background: var(--scan-soft);
+  border-color: var(--scan-border);
+  color: var(--scan-color);
 }
 
 .sp-svg {
@@ -121,13 +127,15 @@ body {
 }
 
 .sp-tab-btn {
+  position: relative;
+  overflow: hidden;
   border: 1px solid transparent;
   background: transparent;
-  color: var(--text-muted);
-  padding: 7px 10px;
-  border-radius: 7px;
-  font-family: inherit;
-  font-size: 12.5px;
+  color: var(--text-secondary);
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
   font-weight: 600;
   cursor: pointer;
   transition:
@@ -142,9 +150,9 @@ body {
 
 .sp-tab-btn.active {
   background-color: var(--card-bg);
-  color: var(--text-primary);
-  border-color: var(--border-color);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+  color: var(--scan-color);
+  border-color: var(--scan-border);
+  box-shadow: inset 0 -2px 0 var(--scan-color);
 }
 
 .sp-content {

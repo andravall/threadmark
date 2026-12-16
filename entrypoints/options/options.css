@@ -12,6 +12,11 @@ html {
 
 body {
   background-color: var(--bg-color);
+  background-image:
+    linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+  background-size: 20px 20px;
+  border-top: 2px solid var(--scan-color);
   color: var(--text-primary);
   font-family: var(--font-sans);
   line-height: 1.45;
@@ -71,15 +76,16 @@ html.in-iframe .options-container {
 }
 
 .brand-tag {
+  font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--accent-color);
-  background: var(--accent-soft);
-  border: 1px solid var(--accent-border);
+  color: var(--scan-color);
+  background: var(--scan-soft);
+  border: 1px solid var(--scan-border);
   padding: 2px 8px;
-  border-radius: 4px;
+  border-radius: 3px;
 }
 
 /* Layout */
@@ -127,14 +133,14 @@ html.in-iframe .options-container {
 
 .nav-item.active {
   background: var(--card-bg);
-  color: var(--text-primary);
+  color: var(--scan-color);
   font-weight: 600;
-  border-color: var(--border-color);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  border-color: var(--scan-border);
+  box-shadow: inset 3px 0 0 var(--scan-color);
 }
 
 .nav-item.active .nav-svg {
-  color: var(--accent-color);
+  color: var(--scan-color);
 }
 
 .nav-svg {
@@ -163,6 +169,7 @@ html.in-iframe .options-container {
 .card {
   background-color: var(--card-bg);
   border: 1px solid var(--border-color);
+  box-shadow: inset 0 2px 0 var(--scan-color);
   border-radius: var(--radius-md);
   padding: 1.25rem 1.35rem;
   scroll-margin-top: 1.5rem;
@@ -250,8 +257,8 @@ select.select-input {
 }
 
 .select-input:focus {
-  border-color: var(--accent-color);
-  box-shadow: 0 0 0 3px var(--accent-soft);
+  border-color: var(--scan-color);
+  box-shadow: 0 0 0 2px var(--scan-soft);
 }
 
 .text-input-mono,
@@ -310,7 +317,7 @@ select.select-input {
 }
 
 .toggle-row input[type='checkbox'] {
-  accent-color: var(--accent-color);
+  accent-color: var(--scan-color);
   width: 15px;
   height: 15px;
   margin-top: 2px;

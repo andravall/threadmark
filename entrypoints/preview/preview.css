@@ -30,6 +30,7 @@ body {
 
 .preview-header {
   background-color: var(--card-bg);
+  border-top: 2px solid var(--scan-color, #22d3ee);
   border-bottom: 1px solid var(--border-color);
   padding: 10px 18px;
   display: flex;
@@ -111,8 +112,8 @@ html.in-iframe .header-single-row .preview-filename-wrapper {
 
 .preview-filename-input:focus {
   background-color: var(--input-bg);
-  border-color: var(--accent-color);
-  box-shadow: 0 0 0 3px var(--accent-soft);
+  border-color: var(--scan-color, var(--accent-color));
+  box-shadow: 0 0 0 2px var(--scan-soft, var(--accent-soft));
 }
 
 .header-toolbar {

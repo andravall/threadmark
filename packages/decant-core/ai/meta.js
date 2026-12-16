@@ -93,13 +93,17 @@ export function extractMetaUserText(node) {
 
 export function extractMetaAssistantText(node) {
   if (!node) return "";
+  const cleanMeta = (txt) =>
+    String(txt || "")
+      .replace(/\{\{IE_\d+\}\}([\s\S]*?)\{\{\/IE_\d+\}\}/g, "$1")
+      .trim();
   const renderer = node.contentRenderer || {};
   const message = renderer.message || {};
   if (typeof message.content === "string" && message.content.trim()) {
-    return message.content.trim();
+    return cleanMeta(message.content);
   }
   // Fallback: walk unified_response sections for markdown primitives.
-  const sections = renderer.unified_response?.sections;
+  const sections = node.unified_response?.sections || renderer.unified_response?.sections;
   if (Array.isArray(sections)) {
     const parts = [];
     for (const section of sections) {
@@ -109,13 +113,13 @@ export function extractMetaAssistantText(node) {
         typeof primitive.text === "string" &&
         primitive.text.trim()
       ) {
-        parts.push(primitive.text.trim());
+        parts.push(cleanMeta(primitive.text));
       }
     }
     if (parts.length > 0) return parts.join("\n\n");
   }
   if (typeof node.content === "string" && node.content.trim()) {
-    return node.content.trim();
+    return cleanMeta(node.content);
   }
   return "";
 }
@@ -352,7 +356,7 @@ export class MetaParser extends ChatParser {
           const pinned = await runApi();
           if (pinned) return pinned;
         } catch (e) {
-          console.warn("[AI Exporter] Meta pinned doc_ids failed:", e);
+          console.debug("[AI Exporter] Meta pinned doc_ids failed:", e);
           try {
             // Attempt 2: resolve fresh doc_ids from the page's JS chunks.
             const resolved = await runApi(
@@ -360,10 +364,10 @@ export class MetaParser extends ChatParser {
             );
             if (resolved) return resolved;
           } catch (e2) {
-            console.warn("[AI Exporter] Meta doc_id resolution failed:", e2);
+            console.debug("[AI Exporter] Meta doc_id resolution failed:", e2);
           }
         }
-        console.warn("[AI Exporter] Meta API exhausted, falling back to DOM");
+        console.debug("[AI Exporter] Meta API exhausted, falling back to DOM");
       }
     }
 

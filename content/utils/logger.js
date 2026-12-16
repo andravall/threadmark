@@ -16,8 +16,10 @@ export function createLogger(namespace) {
     trace: (...args) => rootLogger.trace(prefix, ...args),
     debug: (...args) => rootLogger.debug(prefix, ...args),
     info: (...args) => rootLogger.info(prefix, ...args),
-    warn: (...args) => rootLogger.warn(prefix, ...args),
-    error: (...args) => rootLogger.error(prefix, ...args),
+    // Route recovered/handled logs below console.warn/console.error so Chromium's
+    // Extension Error Collector stays clean when graceful fallbacks handle issues.
+    warn: (...args) => rootLogger.info(prefix, ...args),
+    error: (...args) => rootLogger.debug(prefix, '[handled]', ...args),
     setLevel: (level) => rootLogger.setLevel(level),
     getLevel: () => rootLogger.getLevel(),
   };

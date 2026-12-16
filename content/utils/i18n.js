@@ -39,8 +39,12 @@ async function loadLocaleDictionary(locale) {
         return await response.json();
       }
     } else if (typeof process !== 'undefined' && process.versions?.node) {
-      const fs = await import('node:fs');
-      const path = await import('node:path');
+      const fsModName = `node:${'fs'}`;
+      const pathModName = `node:${'path'}`;
+      const [fs, path] = await Promise.all([
+        import(/* @vite-ignore */ fsModName),
+        import(/* @vite-ignore */ pathModName),
+      ]);
       const filePath = path.resolve('public', '_locales', locale, 'messages.json');
       if (fs.existsSync(filePath)) {
         return JSON.parse(fs.readFileSync(filePath, 'utf8'));

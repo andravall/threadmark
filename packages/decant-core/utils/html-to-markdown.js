@@ -29,9 +29,12 @@ export function convertToMarkdown(htmlContent, options = {}) {
     if (!element || !element.parentNode) return;
     const cleanLatex = (latex || "").trim();
     if (!cleanLatex) return;
+    const inTableCell = Boolean(element.closest?.("td, th"));
     const token = "DECANTMATHPLACEHOLDER" + mathCounter++ + "X";
     const text = isBlock
-      ? "\n\n$$" + cleanLatex + "$$\n\n"
+      ? inTableCell
+        ? `$$${cleanLatex.replace(/\s*\n+\s*/g, " ")}$$`
+        : "\n\n$$" + cleanLatex + "$$\n\n"
       : "$" + cleanLatex + "$";
     mathPlaceholders.push({ token, text });
     const textNode = doc.createTextNode(token);
@@ -126,11 +129,9 @@ export function convertToMarkdown(htmlContent, options = {}) {
         emDelimiter: "*",
         strongDelimiter: "**",
       });
+      cellTurndown.use([strikethrough]);
 
       // Handle breaks in cells
-      // Convert BR to newlines first so Turndown sees them as breaks (or handle directly)
-      // Actually Turndown by default drops BRs or converts to newline.
-      // We want to force them to <br> string for table cells.
       cellTurndown.addRule("lineBreak", {
         filter: ["br"],
         replacement: () => "<br>",
@@ -146,10 +147,10 @@ export function convertToMarkdown(htmlContent, options = {}) {
         // Convert each cell's HTML to markdown using the isolated service
         const cellContents = cells.map((cell) => {
           let cellMarkdown = cellTurndown.turndown(cell);
-          // Replace any actual newlines that Turndown generated (e.g. from P tags) with <br>
-
-          // as tables cannot have literal newlines in GFM.
-          return cellMarkdown.trim().replace(/\n/g, "<br>");
+          return cellMarkdown
+            .trim()
+            .replace(/\n/g, "<br>")
+            .replace(/\|/g, "\\|");
         });
 
         // Add row
@@ -162,6 +163,19 @@ export function convertToMarkdown(htmlContent, options = {}) {
       });
 
       return markdown + "\n";
+    },
+  });
+
+  turndownService.addRule("mediaLinks", {
+    filter: ["audio", "video"],
+    replacement: (_, node) => {
+      const src =
+        node.getAttribute?.("src") ||
+        node.querySelector?.("source[src]")?.getAttribute("src") ||
+        "";
+      if (!src) return "";
+      const tag = (node.tagName || "MEDIA").toUpperCase();
+      return `\n\n[${tag}: ${src}](${src})\n\n`;
     },
   });
 
@@ -348,15 +362,13 @@ export function convertToMarkdown(htmlContent, options = {}) {
         if (!hasLanguage) {
           const container =
             pre.closest(".pHpOfb") || pre.parentElement?.parentElement;
-          if (container) {
-            const langEl =
-              container.querySelector(".vVRw1d") ||
-              container.firstElementChild?.firstElementChild;
-            if (langEl && langEl !== pre) {
-              const language = langEl.textContent.trim().toLowerCase();
-              if (code) {
-                code.className = `language-${language}`;
-              }
+          const langEl =
+            container?.querySelector(".vVRw1d") ||
+            container?.firstElementChild?.firstElementChild;
+          if (langEl && langEl !== pre && !langEl.contains(pre)) {
+            const language = langEl.textContent.trim().toLowerCase();
+            if (code && language && /^[a-z0-9#+.+-]{1,24}$/i.test(language)) {
+              code.className = `language-${language}`;
               langEl.remove();
             }
           }
@@ -382,19 +394,21 @@ export function convertToMarkdown(htmlContent, options = {}) {
 
     // Pre-process button-wrapped images (e.g., ChatGPT image carousels) before noise button removal
     clone.querySelectorAll("button").forEach((button) => {
+      if (!button.parentNode) return;
       const img = button.querySelector("img");
       if (!img) return;
 
       let caption = "Image";
       const ariaLabel = button.getAttribute("aria-label") || "";
       if (ariaLabel.toLowerCase().includes("open image details for")) {
-        caption = ariaLabel.replace(/^Open image details for\s*/i, "").trim();
+        caption = ariaLabel.replace(/^Open image details for\s*/i, "");
       } else if (
         img.getAttribute("alt") &&
         !img.getAttribute("alt").startsWith("http")
       ) {
-        caption = img.getAttribute("alt").trim();
+        caption = img.getAttribute("alt");
       }
+      caption = caption.replace(/\s+/g, " ").trim() || "Image";
 
       const alt = img.getAttribute("alt") || "";
       const src = img.getAttribute("src") || "";
@@ -443,7 +457,7 @@ export function convertToMarkdown(htmlContent, options = {}) {
 
     html = clone;
   } else {
-    console.warn("Invalid input to convertToMarkdown:", htmlContent);
+    console.debug("Invalid input to convertToMarkdown:", htmlContent);
     return "";
   }
 
@@ -454,20 +468,20 @@ export function convertToMarkdown(htmlContent, options = {}) {
     }
     return markdown.trim();
   } catch (error) {
-    console.error("Error converting HTML to markdown:", error);
+    console.debug("Error converting HTML to markdown:", error);
     // Fallback to plain text
-    if (typeof DOMParser !== "undefined") {
-      const parser = new DOMParser();
-      const doc = parser.parseFromString(html, "text/html");
-      return doc.body?.innerText || doc.body?.textContent || "";
-    }
     if (typeof html === "string") {
+      if (typeof DOMParser !== "undefined") {
+        const parser = new DOMParser();
+        const doc = parser.parseFromString(html, "text/html");
+        return doc.body?.innerText || doc.body?.textContent || "";
+      }
       return html
         .replace(/<[^>]+>/g, " ")
         .replace(/\s+/g, " ")
         .trim();
     }
-    return html?.textContent || "";
+    return html?.innerText || html?.textContent || "";
   }
 }
 

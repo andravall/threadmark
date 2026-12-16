@@ -237,6 +237,15 @@ export async function downloadFile(content, filename, mimeType = 'text/markdown'
   if (!downloadUrl) {
     if (typeof content === 'string' && content.startsWith('data:')) {
       downloadUrl = content;
+    } else if (content instanceof Blob) {
+      const buf = new Uint8Array(await content.arrayBuffer());
+      let binary = '';
+      const CHUNK = 0x8000;
+      for (let i = 0; i < buf.length; i += CHUNK) {
+        binary += String.fromCharCode(...buf.subarray(i, i + CHUNK));
+      }
+      const effectiveMime = content.type || mimeType || 'application/octet-stream';
+      downloadUrl = `data:${effectiveMime};base64,${btoa(binary)}`;
     } else {
       downloadUrl = `data:${mimeType};charset=utf-8,${encodeURIComponent(content)}`;
     }

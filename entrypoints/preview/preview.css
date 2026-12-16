@@ -462,6 +462,13 @@ pre {
   overflow-x: auto;
 }
 
+.code-card pre,
+.code-card pre[class*='language-'],
+.code-card code[class*='language-'] {
+  background: transparent !important;
+  text-shadow: none !important;
+}
+
 code {
   font-family: var(--font-mono);
   font-size: 13px;
@@ -616,8 +623,8 @@ html[data-theme='dark'] .png-warning-banner {
 
 .drawer-hint {
   font-size: 11px;
-  color: var(--text-muted);
-  padding: 5px 14px;
+  color: var(--text-secondary);
+  padding: 6px 14px;
   background-color: var(--secondary-bg);
   border-bottom: 1px solid var(--border-color);
 }

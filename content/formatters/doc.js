@@ -12,9 +12,17 @@ import {
 import { markdownToHtml, escapeHtml, sanitizeUrl } from './html.js';
 import { sanitizeHtml } from '../utils/sanitizer.js';
 
+function stripInteractiveElementsForDoc(rawHtml) {
+  return String(rawHtml || '')
+    .replace(/<button\b[^>]*>[\s\S]*?<\/button>/gi, '')
+    .replace(/<svg\b[^>]*\/>|<svg\b[^>]*>[\s\S]*?<\/svg>/gi, '');
+}
+
 export class DocFormatter extends ExportFormatter {
   format(conversation, options = {}) {
-    const { title, messages } = conversation;
+    if (!conversation) return '';
+    const { title } = conversation;
+    const messages = Array.isArray(conversation.messages) ? conversation.messages : [];
     const now = new Date();
     const formattedDate = `${now.getMonth() + 1}/${now.getDate()}/${now.getFullYear()} ${now.toLocaleTimeString('en-US', { hour12: false })}`;
 
@@ -66,10 +74,8 @@ export class DocFormatter extends ExportFormatter {
     const formattedMessages = isWebArticle
       ? messages
           .map((msg) => {
-            const rawHtmlContent = sanitizeHtml(markdownToHtml(msg.content));
-            const htmlContent = rawHtmlContent
-              .replace(/<button[^>]*>[\s\S]*?<\/button>/gi, '')
-              .replace(/<svg[^>]*>[\s\S]*?<\/svg>/gi, '');
+            const rawHtmlContent = sanitizeHtml(markdownToHtml(msg?.content || ''));
+            const htmlContent = stripInteractiveElementsForDoc(rawHtmlContent);
 
             return `
         <div class="message-card role-assistant">
@@ -82,11 +88,11 @@ export class DocFormatter extends ExportFormatter {
           .join('\n')
       : messages
           .map((msg, idx) => {
-            const isUser = msg.role === 'User';
+            const isUser = msg?.role === 'User';
             const roleClass = isUser ? 'role-user' : 'role-assistant';
             const roleName = isUser
               ? 'User'
-              : msg.role && msg.role !== 'Assistant'
+              : msg?.role && msg.role !== 'Assistant'
                 ? msg.role
                 : platform;
             const avatarText = isUser ? 'U' : roleName[0] || 'A';
@@ -96,16 +102,14 @@ export class DocFormatter extends ExportFormatter {
               getOmittedAttachmentsSuffix(msg);
             const timestamp = includeTimestamps ? formatMessageTimestamp(msg?.timestamp) : null;
             const dateSuffix = timestamp ? ` • ${escapeHtml(timestamp)}` : '';
-            const rawHtmlContent = sanitizeHtml(markdownToHtml(msg.content));
+            const rawHtmlContent = sanitizeHtml(markdownToHtml(msg?.content || ''));
             // Strip copy buttons and inline SVGs which cause LibreOffice HTML import filter errors
-            const htmlContent = rawHtmlContent
-              .replace(/<button[^>]*>[\s\S]*?<\/button>/gi, '')
-              .replace(/<svg[^>]*>[\s\S]*?<\/svg>/gi, '');
+            const htmlContent = stripInteractiveElementsForDoc(rawHtmlContent);
 
             return `
         <div id="msg-card-${idx}" class="message-card ${roleClass}">
           <div class="message-header">
-            <span class="message-avatar">${avatarText}</span>
+            <span class="message-avatar">${escapeHtml(avatarText)}</span>
             <span>${escapeHtml(displayName)}${dateSuffix}</span>
           </div>
           <div class="message-content">
@@ -257,28 +261,28 @@ export class DocFormatter extends ExportFormatter {
     .code-card {
       margin: 12px 0;
       border: 1pt solid #cbd5e1;
-      background-color: #0f172a;
-      color: #f8fafc;
+      background-color: #f8fafc;
+      color: #0f172a;
     }
     .code-card-header {
-      background-color: #1e293b;
-      color: #94a3b8;
+      background-color: #e2e8f0;
+      color: #334155;
       padding: 6px 12px;
       font-family: 'Consolas', 'Courier New', monospace;
       font-size: 9pt;
       font-weight: bold;
-      border-bottom: 1pt solid #334155;
+      border-bottom: 1pt solid #cbd5e1;
     }
     .code-card pre {
-      background-color: #0f172a;
-      color: #f8fafc;
+      background-color: #f8fafc;
+      color: #0f172a;
       border: none;
       margin: 0;
       padding: 10px 12px;
     }
     .code-card code {
-      background-color: #0f172a;
-      color: #f8fafc;
+      background-color: #f8fafc;
+      color: #0f172a;
       padding: 0;
     }
     .code-lang {

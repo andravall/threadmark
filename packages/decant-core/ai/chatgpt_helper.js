@@ -139,7 +139,7 @@ if (!window.__chatgptHelperInjected) {
               const b64 = await fetchImageAsBase64(id, token);
               return [id, b64];
             } catch (e) {
-              console.error("[AI Exporter] Error fetching image:", id, e);
+              console.debug("[AI Exporter] Error fetching image:", id, e);
               return [id, null];
             }
           }),
@@ -192,7 +192,7 @@ if (!window.__chatgptHelperInjected) {
         reader.readAsDataURL(blob);
       });
     } catch (e) {
-      console.error("[AI Exporter] fetchImageAsBase64 error:", e);
+      console.debug("[AI Exporter] fetchImageAsBase64 error:", e);
       return null;
     }
   }

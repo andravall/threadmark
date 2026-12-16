@@ -1,6 +1,3 @@
-import html2canvas from 'html2canvas';
-import JSZip from 'jszip';
-import renderMathInElement from 'katex/dist/contrib/auto-render.mjs';
 import {
   ExportFormatter,
   getMessageNumbers,
@@ -12,7 +9,45 @@ import {
   getOmittedAttachmentsSuffix,
 } from './base.js';
 import { markdownToHtml, escapeHtml } from './html.js';
+import { fetchUrlAsDataUri } from '../utils/image-inliner.js';
 import { sanitizeHtml } from '../utils/sanitizer.js';
+
+let cachedHtml2CanvasPromise = null;
+let cachedKatexAutoRenderPromise = null;
+
+function loadHtml2CanvasLazy() {
+  if (!cachedHtml2CanvasPromise) {
+    cachedHtml2CanvasPromise = import('html2canvas')
+      .then((m) => m.default || m)
+      .catch((err) => {
+        cachedHtml2CanvasPromise = null;
+        throw err;
+      });
+  }
+  return cachedHtml2CanvasPromise;
+}
+
+function loadKatexAutoRenderLazy() {
+  if (!cachedKatexAutoRenderPromise) {
+    cachedKatexAutoRenderPromise = import('katex/dist/contrib/auto-render.mjs')
+      .then((m) => m.default || m)
+      .catch((err) => {
+        cachedKatexAutoRenderPromise = null;
+        throw err;
+      });
+  }
+  return cachedKatexAutoRenderPromise;
+}
+
+function hasMathMarkup(container) {
+  const txt = container?.textContent || '';
+  return (
+    txt.includes('$') ||
+    txt.includes('\\(') ||
+    txt.includes('\\[') ||
+    Boolean(container?.querySelector?.('.math, .katex'))
+  );
+}
 
 export const THEME_PALETTES = {
   'modern-light': {
@@ -139,7 +174,7 @@ export const THEME_PALETTES = {
     isDark: true,
     bg: '#282a36',
     textColor: '#f8f8f2',
-    subtitleColor: '#6272a4',
+    subtitleColor: '#9aa5ce',
     borderColor: '#44475a',
     userBg: '#44475a',
     userBorder: '#6272a4',
@@ -163,21 +198,21 @@ export const THEME_PALETTES = {
     isDark: false,
     bg: '#fdf6e3',
     textColor: '#657b83',
-    subtitleColor: '#93a1a1',
+    subtitleColor: '#586e75',
     borderColor: '#d3cbb7',
     userBg: '#eee8d5',
     userBorder: '#d3cbb7',
     assistantBg: '#fdf6e3',
     assistantBorder: '#d3cbb7',
     inlineCodeBg: '#eee8d5',
-    inlineCodeText: '#586e75',
+    inlineCodeText: '#3b4b52',
     codeBg: '#eee8d5',
-    codeText: '#586e75',
+    codeText: '#3b4b52',
     codeHeaderBg: '#e4ddc7',
     tableHeaderBg: '#eee8d5',
     tableBorder: '#d3cbb7',
     thinkingBg: 'rgba(38, 139, 210, 0.08)',
-    thinkingText: '#657b83',
+    thinkingText: '#586e75',
     accent: '#268bd2',
     accentLight: '#e0f2fe',
     badgeBg: '#e0f2fe',
@@ -186,8 +221,8 @@ export const THEME_PALETTES = {
   'solarized-dark': {
     isDark: true,
     bg: '#002b36',
-    textColor: '#839496',
-    subtitleColor: '#586e75',
+    textColor: '#a3b8ba',
+    subtitleColor: '#839496',
     borderColor: '#095264',
     userBg: '#073642',
     userBorder: '#095264',
@@ -235,7 +270,7 @@ export const THEME_PALETTES = {
     isDark: true,
     bg: '#272822',
     textColor: '#f8f8f2',
-    subtitleColor: '#75715e',
+    subtitleColor: '#a6a28c',
     borderColor: '#49483e',
     userBg: '#3e3d32',
     userBorder: '#49483e',
@@ -249,7 +284,7 @@ export const THEME_PALETTES = {
     tableHeaderBg: '#34352f',
     tableBorder: '#49483e',
     thinkingBg: 'rgba(166, 226, 46, 0.12)',
-    thinkingText: '#75715e',
+    thinkingText: '#a6a28c',
     accent: '#a6e22e',
     accentLight: '#3e3d32',
     badgeBg: 'rgba(166, 226, 46, 0.2)',
@@ -374,17 +409,18 @@ export class ImageFormatter extends ExportFormatter {
 
     const container = document.createElement('div');
     container.className = 'ai-exporter-png-container';
+    container.setAttribute('dir', 'ltr');
     container.style.cssText = `
       position: absolute;
       left: -9999px;
       top: 0;
-      width: 800px;
-      padding: 40px;
+      width: 820px;
+      padding: 44px;
       box-sizing: border-box;
       background-color: ${palette.bg};
       color: ${palette.textColor};
-      font-family: 'Inter', system-ui, -apple-system, sans-serif;
-      line-height: 1.6;
+      font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+      line-height: 1.65;
     `;
 
     const includeTimestamps = shouldIncludeTimestamps(options);
@@ -398,11 +434,15 @@ export class ImageFormatter extends ExportFormatter {
             platform,
           })
         : [];
+    const tocListStyle =
+      messageNumbers[0] !== null
+        ? 'margin: 0; padding-left: 0; list-style: none; font-size: 12px;'
+        : 'margin: 0; padding-left: 20px; font-size: 12px;';
     const tocHtml =
       tocItems.length > 0
         ? `<div style="border: 1px solid ${palette.borderColor}; border-radius: 12px; padding: 14px 18px; margin-bottom: 28px; background-color: ${palette.assistantBg};">
           <div style="font-size: 14px; font-weight: 700; color: ${palette.textColor}; margin-bottom: 8px;">📑 Table of Contents</div>
-          <ol style="margin: 0; padding-left: 20px; font-size: 12px; color: ${palette.subtitleColor};">
+          <ol style="${tocListStyle} color: ${palette.subtitleColor};">
             ${tocItems
               .map((item) => {
                 const numberPrefix = item.number !== null ? `[${item.number}] ` : '';
@@ -417,13 +457,17 @@ export class ImageFormatter extends ExportFormatter {
     const formattedMessages = (messages || [])
       .map((msg, idx) => {
         const isUser = msg.role === 'User';
-        const roleName = isUser ? 'User' : platform;
+        const roleName = isUser
+          ? 'User'
+          : msg.role && msg.role !== 'Assistant'
+            ? msg.role
+            : platform;
         const msgNumber = messageNumbers[idx];
         const displayName =
           (msgNumber !== null ? `${roleName} [${msgNumber}]` : roleName) +
           getOmittedAttachmentsSuffix(msg);
-        const avatarBg = isUser ? palette.accent : '#0ea5e9';
-        const avatarText = isUser ? 'U' : platform[0] || 'A';
+        const avatarBg = isUser ? palette.accent : '#0284c7';
+        const avatarText = isUser ? 'U' : roleName[0] || 'A';
         const timestamp = shouldIncludeTimestamps(options)
           ? formatMessageTimestamp(msg?.timestamp)
           : null;
@@ -438,7 +482,7 @@ export class ImageFormatter extends ExportFormatter {
               </div>
               <span style="font-size: 13px; font-weight: 600; color: ${palette.subtitleColor};">${escapeHtml(displayName)}${dateSuffix}</span>
             </div>
-            <div style="max-width: 90%; background-color: ${isUser ? palette.userBg : palette.assistantBg}; border: 1px solid ${isUser ? palette.userBorder : palette.assistantBorder}; border-radius: 12px; padding: 16px 20px; font-size: 14px; color: ${palette.textColor}; word-break: break-word;">
+            <div dir="auto" style="max-width: 90%; background-color: ${isUser ? palette.userBg : palette.assistantBg}; border: 1px solid ${isUser ? palette.userBorder : palette.assistantBorder}; border-radius: 12px; padding: 16px 20px; font-size: 14px; color: ${palette.textColor}; word-break: break-word;">
               ${htmlContent}
             </div>
           </div>
@@ -450,17 +494,18 @@ export class ImageFormatter extends ExportFormatter {
       <style>
         .ai-exporter-png-container .copy-code-btn,
         .ai-exporter-png-container .copy-msg-btn { display: none !important; }
-        .ai-exporter-png-container .code-card { margin: 12px 0; border-radius: 8px; overflow: hidden; background: ${palette.codeBg}; color: ${palette.codeText}; border: 1px solid ${palette.borderColor}; }
-        .ai-exporter-png-container .code-card-header { background: ${palette.codeHeaderBg}; color: ${palette.subtitleColor}; padding: 6px 14px; font-family: 'Fira Code', monospace; font-size: 12px; display: flex; justify-content: space-between; align-items: center; }
+        .ai-exporter-png-container .katex-mathml { position: absolute; clip: rect(1px, 1px, 1px, 1px); padding: 0; border: 0; height: 1px; width: 1px; overflow: hidden; }
+        .ai-exporter-png-container .code-card { margin: 14px 0; border-radius: 10px; overflow: hidden; background: ${palette.codeBg}; color: ${palette.codeText}; border: 1px solid ${palette.borderColor}; }
+        .ai-exporter-png-container .code-card-header { background: ${palette.codeHeaderBg}; color: ${palette.subtitleColor}; padding: 8px 14px; font-family: 'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 12px; display: flex; justify-content: space-between; align-items: center; }
         .ai-exporter-png-container .code-lang { text-transform: lowercase; font-weight: 600; }
-        .ai-exporter-png-container pre { background: ${palette.codeBg}; color: ${palette.codeText}; padding: 12px 16px; margin: 0; border-radius: 0; overflow-x: auto; font-family: 'Fira Code', monospace; font-size: 13px; }
-        .ai-exporter-png-container code { background: ${palette.inlineCodeBg}; color: ${palette.inlineCodeText}; padding: 2px 6px; border-radius: 4px; font-family: 'Fira Code', monospace; font-size: 13px; }
-        .ai-exporter-png-container pre code { background: none; color: inherit; padding: 0; }
-        .ai-exporter-png-container table { border-collapse: collapse; width: 100%; margin: 12px 0; }
+        .ai-exporter-png-container pre { background: ${palette.codeBg}; color: ${palette.codeText}; padding: 14px 16px; margin: 0; border-radius: 0; white-space: pre-wrap; word-break: break-word; overflow-x: hidden; font-family: 'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 13px; }
+        .ai-exporter-png-container code { background: ${palette.inlineCodeBg}; color: ${palette.inlineCodeText}; padding: 2px 6px; border-radius: 4px; font-family: 'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 13px; }
+        .ai-exporter-png-container pre code { background: none; color: inherit; padding: 0; white-space: pre-wrap; word-break: break-word; }
+        .ai-exporter-png-container table { border-collapse: collapse; width: 100%; table-layout: fixed; word-break: break-word; margin: 12px 0; }
         .ai-exporter-png-container th, .ai-exporter-png-container td { border: 1px solid ${palette.tableBorder}; padding: 8px 12px; text-align: left; }
         .ai-exporter-png-container th { background: ${palette.tableHeaderBg}; font-weight: 600; }
-        .ai-exporter-png-container img { max-width: 100%; height: auto; border-radius: 8px; }
-        .ai-exporter-png-container blockquote { border-left: 4px solid ${palette.accent}; margin: 12px 0; padding-left: 16px; color: ${palette.subtitleColor}; }
+        .ai-exporter-png-container img { max-width: min(100%, 680px); max-height: 680px; width: auto; height: auto; border-radius: 12px; border: 1px solid ${palette.borderColor}; box-shadow: 0 8px 20px -10px rgba(15, 23, 42, 0.2); display: block; margin: 10px 0; }
+        .ai-exporter-png-container blockquote { border-left: 4px solid ${palette.accent}; background: rgba(99, 102, 241, 0.06); margin: 12px 0; padding: 10px 14px; border-radius: 0 8px 8px 0; color: ${palette.subtitleColor}; }
         .ai-exporter-png-container hr { border: 0; border-top: 1px solid ${palette.borderColor}; margin: 24px 0; }
         .ai-exporter-png-container .thinking-block { margin: 12px 0; border: 1px solid ${palette.borderColor}; border-left: 4px solid ${palette.accent}; border-radius: 8px; background: ${palette.thinkingBg}; overflow: hidden; }
         .ai-exporter-png-container .thinking-summary { padding: 8px 12px; font-weight: 600; font-size: 13px; color: ${palette.accent}; display: flex; align-items: center; gap: 6px; }
@@ -507,6 +552,10 @@ export class ImageFormatter extends ExportFormatter {
       }
     `;
 
+    if (options?.includeImages === false) {
+      container.querySelectorAll('img').forEach((img) => img.remove());
+    }
+
     return container;
   }
 
@@ -514,32 +563,105 @@ export class ImageFormatter extends ExportFormatter {
    * Pre-loads image sources inside the container so html2canvas captures them cleanly
    * and converts cross-origin images to Data URLs to prevent canvas tainting ("The operation is insecure").
    */
-  async preloadImages(container) {
+  async preloadImages(container, options = {}) {
+    if (!container || typeof container.querySelectorAll !== 'function') return;
+    if (options.includeImages === false) {
+      container.querySelectorAll('img').forEach((img) => img.remove());
+      return;
+    }
     const images = Array.from(container.querySelectorAll('img'));
     if (images.length === 0) return;
 
-    const processImage = async (img) => {
-      const src = img.getAttribute('src') || '';
-      if (!src || src.startsWith('data:')) return;
+    const palette = options.palette || this.resolveThemePalette(options);
+    const urlCache = options._imageCache instanceof Map ? options._imageCache : null;
 
-      // 1. Try fetching as Blob and converting to Data URL
+    const waitForRasterizedImg = async (img) => {
+      if (typeof img.complete === 'boolean') {
+        if (!img.complete) {
+          const loaded = await new Promise((resolve) => {
+            const timer = setTimeout(() => resolve(false), 3500);
+            const done = (ok) => {
+              clearTimeout(timer);
+              img.removeEventListener?.('load', onLoad);
+              img.removeEventListener?.('error', onErr);
+              resolve(ok);
+            };
+            const onLoad = () => done(true);
+            const onErr = () => done(false);
+            if (typeof img.addEventListener === 'function') {
+              img.addEventListener('load', onLoad, { once: true });
+              img.addEventListener('error', onErr, { once: true });
+            } else {
+              img.onload = onLoad;
+              img.onerror = onErr;
+            }
+          });
+          if (!loaded) return false;
+        }
+        if (typeof img.naturalWidth === 'number' && img.naturalWidth === 0) {
+          return false;
+        }
+      }
+      if (typeof img.decode === 'function') {
+        await img.decode().catch(() => {});
+      }
+      return true;
+    };
+
+    const renderUnavailableNotice = (img) => {
+      const altText = (img.getAttribute('alt') || 'Image unavailable').trim() || 'Image unavailable';
+      const doc = img.ownerDocument || (typeof document !== 'undefined' ? document : null);
+      if (!doc) return;
+      const notice = doc.createElement('div');
+      notice.className = 'tm-img-unavailable ai-exporter-img-placeholder';
+      notice.style.cssText =
+        `display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 10px; border: 1px dashed ${palette.borderColor}; background: ${palette.inlineCodeBg}; color: ${palette.subtitleColor}; font-size: 12.5px; line-height: 1.4; margin: 8px 0;`;
+      const badge = doc.createElement('span');
+      badge.textContent = 'IMG';
+      badge.style.cssText =
+        `padding: 2px 6px; border-radius: 5px; font-weight: 700; font-size: 10px; letter-spacing: 0.06em; background: ${palette.badgeBg}; color: ${palette.badgeColor}; flex-shrink: 0;`;
+      const text = doc.createElement('span');
+      text.textContent = `${altText} — image unavailable offline`;
+      notice.appendChild(badge);
+      notice.appendChild(text);
+      img.replaceWith(notice);
+    };
+
+    const processImage = async (img) => {
+      const src = (img.getAttribute('src') || '').trim();
+      if (!src) return;
+
+      if (src.startsWith('data:')) {
+        const ok = await waitForRasterizedImg(img);
+        if (!ok) renderUnavailableNotice(img);
+        return;
+      }
+
+      if (urlCache && urlCache.has(src)) {
+        const cachedUri = urlCache.get(src);
+        if (!cachedUri) {
+          renderUnavailableNotice(img);
+          return;
+        }
+        img.setAttribute('src', cachedUri);
+        const ok = await waitForRasterizedImg(img);
+        if (!ok) renderUnavailableNotice(img);
+        return;
+      }
+
+      // 1. Direct fetch + extension background proxy fallback (THREADMARK_FETCH_IMAGE)
       try {
-        if (typeof fetch !== 'undefined') {
-          const response = await fetch(src, { mode: 'cors' });
-          if (response.ok) {
-            const blob = await response.blob();
-            const dataUrl = await new Promise((resolve, reject) => {
-              const reader = new FileReader();
-              reader.onloadend = () => resolve(reader.result);
-              reader.onerror = reject;
-              reader.readAsDataURL(blob);
-            });
-            img.setAttribute('src', dataUrl);
+        const dataUri = await fetchUrlAsDataUri(src, 8000);
+        if (dataUri && dataUri.startsWith('data:')) {
+          img.setAttribute('src', dataUri);
+          const ok = await waitForRasterizedImg(img);
+          if (ok) {
+            urlCache?.set(src, dataUri);
             return;
           }
         }
       } catch {
-        // Fetch failed due to CORS or network error
+        // Fall through to crossOrigin Image canvas fallback
       }
 
       // 2. Try using Image element with crossOrigin = 'anonymous' and offscreen canvas
@@ -548,7 +670,7 @@ export class ImageFormatter extends ExportFormatter {
           const safeDataUrl = await new Promise((resolve, reject) => {
             const tempImg = new Image();
             tempImg.crossOrigin = 'anonymous';
-            const timer = setTimeout(() => reject(new Error('Image load timeout')), 2500);
+            const timer = setTimeout(() => reject(new Error('Image load timeout')), 3000);
             tempImg.onload = () => {
               clearTimeout(timer);
               try {
@@ -569,20 +691,19 @@ export class ImageFormatter extends ExportFormatter {
             tempImg.src = src;
           });
           img.setAttribute('src', safeDataUrl);
-          return;
+          const ok = await waitForRasterizedImg(img);
+          if (ok) {
+            urlCache?.set(src, safeDataUrl);
+            return;
+          }
         }
       } catch {
         // Canvas drawing failed or crossOrigin was blocked by browser
       }
 
-      // 3. Fallback: Replace image with safe placeholder to prevent tainting the canvas
-      const altText = img.getAttribute('alt') || 'External Image';
-      const placeholder = document.createElement('span');
-      placeholder.className = 'ai-exporter-img-placeholder';
-      placeholder.style.cssText =
-        'display: inline-block; padding: 4px 8px; background: #f1f5f9; color: #64748b; border-radius: 4px; font-size: 12px; border: 1px dashed #cbd5e1; margin: 4px 0;';
-      placeholder.textContent = `🖼️ [${altText}]`;
-      img.replaceWith(placeholder);
+      // 3. Fallback: Styled unavailable image notice (prevents tainting canvas)
+      urlCache?.set(src, null);
+      renderUnavailableNotice(img);
     };
 
     await Promise.all(images.map((img) => processImage(img)));
@@ -609,9 +730,9 @@ export class ImageFormatter extends ExportFormatter {
       800,
     );
 
-    // Max safe dimensions across desktop/mobile browsers (Gecko/Firefox caps at 16,384px or 32,767px)
-    const MAX_SAFE_DIMENSION = 16384;
-    const MAX_SAFE_AREA = 16384 * 8192; // ~134 megapixels
+    // Stay strictly below Chrome/Firefox 16,384px hard canvas limit even after fractional rounding
+    const MAX_SAFE_DIMENSION = 16380;
+    const MAX_SAFE_AREA = 16380 * 8190;
 
     const maxScaleByWidth = MAX_SAFE_DIMENSION / containerWidth;
     const maxScaleByHeight = MAX_SAFE_DIMENSION / containerHeight;
@@ -623,12 +744,31 @@ export class ImageFormatter extends ExportFormatter {
   }
 
   /**
+   * Ensures KaTeX stylesheet is attached to the container's document head so rendered formulas align properly.
+   * @param {Document|null} doc
+   */
+  ensureKatexStyles(doc) {
+    if (!doc?.head || doc.compatMode !== 'CSS1Compat') return null;
+    if (doc.querySelector('link[href*="katex"], style[data-tm-katex]')) return null;
+    if (typeof chrome !== 'undefined' && chrome.runtime?.getURL) {
+      const link = doc.createElement('link');
+      link.rel = 'stylesheet';
+      link.setAttribute('data-tm-katex', '1');
+      link.href = chrome.runtime.getURL('content/lib/katex/katex.min.css');
+      doc.head.appendChild(link);
+      return link;
+    }
+    return null;
+  }
+
+  /**
    * Preloads images, waits for in-document <img> load events, and renders KaTeX math
    * so layout measurements reflect final rendered heights.
    * @param {HTMLElement} container
+   * @param {Object} [options]
    */
-  async prepareContainer(container) {
-    await this.preloadImages(container);
+  async prepareContainer(container, options = {}) {
+    await this.preloadImages(container, options);
 
     const imgs = Array.from(container.querySelectorAll('img'));
     if (imgs.length > 0) {
@@ -650,7 +790,26 @@ export class ImageFormatter extends ExportFormatter {
       );
     }
 
+    // KaTeX checks the current document as soon as it loads. Wait until PNG
+    // export and preserve the TeX source when either document uses quirks mode.
+    if (
+      globalThis.document?.compatMode !== 'CSS1Compat' ||
+      container.ownerDocument?.compatMode !== 'CSS1Compat'
+    ) {
+      return;
+    }
+
+    if (!hasMathMarkup(container)) {
+      return;
+    }
+
+    const injectedKatexLink = this.ensureKatexStyles(container.ownerDocument);
+    if (injectedKatexLink && Array.isArray(options?._injectedLinks)) {
+      options._injectedLinks.push(injectedKatexLink);
+    }
+
     try {
+      const renderMathInElement = await loadKatexAutoRenderLazy();
       if (typeof renderMathInElement === 'function') {
         renderMathInElement(container, {
           delimiters: [
@@ -659,11 +818,12 @@ export class ImageFormatter extends ExportFormatter {
             { left: '\\[', right: '\\]', display: true },
             { left: '\\(', right: '\\)', display: false },
           ],
+          ignoredClasses: ['katex', 'katex-error'],
           throwOnError: false,
         });
       }
     } catch (e) {
-      console.warn('[ImageFormatter] KaTeX math rendering failed:', e);
+      console.debug('[ImageFormatter] KaTeX math rendering failed:', e);
     }
   }
 
@@ -675,16 +835,24 @@ export class ImageFormatter extends ExportFormatter {
    */
   async captureElement(container, options = {}) {
     if (!options?._prepared) {
-      await this.prepareContainer(container);
+      await this.prepareContainer(container, options);
     }
 
-    const html2canvasFn =
+    let html2canvasFn =
       (options && options.html2canvas) ||
       (typeof window !== 'undefined' && window.html2canvas) ||
       (typeof globalThis !== 'undefined' && globalThis.html2canvas) ||
-      (typeof html2canvas === 'function' ? html2canvas : null);
+      null;
 
     if (!html2canvasFn) {
+      try {
+        html2canvasFn = await loadHtml2CanvasLazy();
+      } catch {
+        html2canvasFn = null;
+      }
+    }
+
+    if (typeof html2canvasFn !== 'function') {
       throw new Error('html2canvas library is not loaded');
     }
 
@@ -752,19 +920,19 @@ export class ImageFormatter extends ExportFormatter {
       try {
         canvas = await renderWithScale(safeScale);
       } catch (err) {
-        console.warn(`[ImageFormatter] Initial canvas render failed with scale ${safeScale}:`, err);
+        console.debug(`[ImageFormatter] Initial canvas render failed with scale ${safeScale}:`, err);
         if (safeScale > 1.0) {
           try {
             canvas = await renderWithScale(1.0);
           } catch (retryErr1) {
-            console.warn(
+            console.debug(
               '[ImageFormatter] Retry at scale 1.0 failed, trying scale 0.5:',
               retryErr1,
             );
             canvas = await renderWithScale(0.5);
           }
         } else if (safeScale > 0.5) {
-          console.warn('[ImageFormatter] Retrying with safe scale 0.5:', err);
+          console.debug('[ImageFormatter] Retrying with safe scale 0.5:', err);
           canvas = await renderWithScale(0.5);
         } else {
           throw err;
@@ -805,8 +973,8 @@ export class ImageFormatter extends ExportFormatter {
   getMaxCrispHeight(width = 800, requestedScale = 2) {
     const safeWidth = Math.max(width || 800, 1);
     const scale = Math.max(requestedScale || 1, 1);
-    const MAX_SAFE_DIMENSION = 16384;
-    const MAX_SAFE_AREA = 16384 * 8192;
+    const MAX_SAFE_DIMENSION = 16380;
+    const MAX_SAFE_AREA = 16380 * 8190;
     return Math.floor(
       Math.min(MAX_SAFE_DIMENSION / scale, MAX_SAFE_AREA / (safeWidth * scale * scale)),
     );
@@ -870,11 +1038,17 @@ export class ImageFormatter extends ExportFormatter {
    * @returns {Promise<Blob>}
    */
   async format(conversation, options = {}) {
+    const imageCache = new Map();
+    const injectedLinks = [];
     const container = this.createScreenshotContainer(conversation, options);
     document.body.appendChild(container);
 
     try {
-      await this.prepareContainer(container);
+      await this.prepareContainer(container, {
+        ...options,
+        _imageCache: imageCache,
+        _injectedLinks: injectedLinks,
+      });
 
       const requestedScale = options?.highQuality !== false ? 2 : 1;
       const safeScale = this.calculateSafeScale(container, requestedScale);
@@ -906,7 +1080,7 @@ export class ImageFormatter extends ExportFormatter {
                   platform: conversation.metadata?.Source || 'AI',
                 })
               : [];
-          const zip = new JSZip();
+          const zipEntries = [];
           const padLen = String(chunks.length).length;
 
           for (let i = 0; i < chunks.length; i++) {
@@ -928,9 +1102,14 @@ export class ImageFormatter extends ExportFormatter {
             );
             document.body.appendChild(chunkContainer);
             try {
-              const partBlob = await this.captureElement(chunkContainer, options);
+              const partBlob = await this.captureElement(chunkContainer, {
+                ...options,
+                _imageCache: imageCache,
+              });
               const partName = `part-${String(i + 1).padStart(padLen, '0')}.png`;
-              zip.file(partName, partBlob);
+              const partBytes = new Uint8Array(await partBlob.arrayBuffer());
+              // PNG streams are already DEFLATE-compressed; STORE avoids wasted re-compression CPU
+              zipEntries.push({ name: partName, data: partBytes, compress: false });
             } finally {
               if (chunkContainer.parentNode) {
                 chunkContainer.parentNode.removeChild(chunkContainer);
@@ -938,7 +1117,12 @@ export class ImageFormatter extends ExportFormatter {
             }
           }
 
-          return await zip.generateAsync({ type: 'blob', mimeType: 'application/zip' });
+          const { default: JSZip } = await import('jszip');
+          const zip = new JSZip();
+          for (const entry of zipEntries) {
+            zip.file(entry.name, entry.data, { compression: 'STORE' });
+          }
+          return await zip.generateAsync({ type: 'blob', compression: 'STORE' });
         }
       }
 
@@ -946,6 +1130,13 @@ export class ImageFormatter extends ExportFormatter {
     } finally {
       if (container.parentNode) {
         container.parentNode.removeChild(container);
+      }
+      for (const link of injectedLinks) {
+        try {
+          link.remove();
+        } catch {
+          // ignore
+        }
       }
     }
   }

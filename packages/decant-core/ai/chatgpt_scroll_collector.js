@@ -45,7 +45,11 @@ export function getConversationTurns(doc = document) {
   return filtered.sort((a, b) => {
     const idxA = getConversationTurnIndex(a);
     const idxB = getConversationTurnIndex(b);
-    if (idxA !== idxB) return idxA - idxB;
+    if (idxA !== idxB) {
+      if (Number.isFinite(idxA) && Number.isFinite(idxB)) return idxA - idxB;
+      if (Number.isFinite(idxA)) return -1;
+      if (Number.isFinite(idxB)) return 1;
+    }
     if (typeof a.compareDocumentPosition === "function") {
       return a.compareDocumentPosition(b) &
         (doc.defaultView?.Node?.DOCUMENT_POSITION_FOLLOWING || 4)
@@ -153,7 +157,20 @@ export async function collectMountedTurnMessages({
     }
 
     const orderedTurns = Array.from(allTurnElements).sort((a, b) => {
-      return getConversationTurnIndex(a) - getConversationTurnIndex(b);
+      const idxA = getConversationTurnIndex(a);
+      const idxB = getConversationTurnIndex(b);
+      if (idxA !== idxB) {
+        if (Number.isFinite(idxA) && Number.isFinite(idxB)) return idxA - idxB;
+        if (Number.isFinite(idxA)) return -1;
+        if (Number.isFinite(idxB)) return 1;
+      }
+      if (doc && typeof a.compareDocumentPosition === "function") {
+        return a.compareDocumentPosition(b) &
+          (doc.defaultView?.Node?.DOCUMENT_POSITION_FOLLOWING || 4)
+          ? -1
+          : 1;
+      }
+      return 0;
     });
 
     const totalTurns = orderedTurns.length;
@@ -164,6 +181,14 @@ export async function collectMountedTurnMessages({
 
       if (typeof turn.scrollIntoView === "function") {
         turn.scrollIntoView({ block: "center" });
+      }
+      if (doc) {
+        getConversationTurns(doc).forEach((t) => {
+          if (!allTurnElements.has(t)) {
+            allTurnElements.add(t);
+            orderedTurns.push(t);
+          }
+        });
       }
 
       let message = null;

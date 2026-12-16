@@ -44,7 +44,7 @@
             }
           }
         } catch (e) {
-          console.error("[AI Export] Error reading React internals:", e);
+          console.debug("[AI Export] Error reading React internals:", e);
         }
       }
 

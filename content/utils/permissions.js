@@ -25,7 +25,7 @@ export async function hasPermission(permission) {
   try {
     return await api.contains({ permissions: [permission] });
   } catch (err) {
-    console.warn(`[Permissions] Error checking permission "${permission}":`, err);
+    console.debug(`[Permissions] Error checking permission "${permission}":`, err);
     return false;
   }
 }
@@ -44,7 +44,7 @@ export async function requestPermission(permission) {
   try {
     return await api.request({ permissions: [permission] });
   } catch (err) {
-    console.warn(`[Permissions] Error requesting permission "${permission}":`, err);
+    console.debug(`[Permissions] Error requesting permission "${permission}":`, err);
     return false;
   }
 }
@@ -62,7 +62,7 @@ export async function removePermission(permission) {
   try {
     return await api.remove({ permissions: [permission] });
   } catch (err) {
-    console.warn(`[Permissions] Error removing permission "${permission}":`, err);
+    console.debug(`[Permissions] Error removing permission "${permission}":`, err);
     return false;
   }
 }

@@ -545,6 +545,12 @@ document.addEventListener('DOMContentLoaded', async () => {
       return;
     }
 
+    if (!tab.url || !/^(https?|file):\/\//i.test(tab.url)) {
+      establishSession(tab.id);
+      showError();
+      return;
+    }
+
     establishSession(tab.id);
 
     chatInfoEl.classList.add('hidden');

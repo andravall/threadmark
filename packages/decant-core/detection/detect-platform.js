@@ -1,4 +1,5 @@
-import { AI_CHAT_DOMAINS, URL_PATTERNS } from "./domains.js";
+import { AI_CHAT_DOMAINS, URL_PATTERNS, isAiChatUrl } from "./url.js";
+export { isAiChatUrl };
 import { ChatGPTParser } from "../ai/chatgpt.js";
 import { ClaudeParser } from "../ai/claude.js";
 import { GeminiParser } from "../ai/gemini.js";
@@ -84,31 +85,4 @@ export function detectPlatform(url) {
   }
 
   return null;
-}
-
-/**
- * Quick check: is this URL an AI chat page?
- * Faster than detectPlatform() when you only need a boolean.
- *
- * @param {string} url
- * @returns {boolean}
- */
-export function isAiChatUrl(url) {
-  if (!url) return false;
-
-  try {
-    const parsed = new URL(url);
-    const hostname = parsed.hostname.toLowerCase();
-    if (
-      AI_CHAT_DOMAINS.some(
-        (domain) => hostname === domain || hostname.endsWith(`.${domain}`),
-      )
-    ) {
-      return true;
-    }
-  } catch {
-    return false;
-  }
-
-  return URL_PATTERNS.some((pattern) => pattern.test(url));
 }

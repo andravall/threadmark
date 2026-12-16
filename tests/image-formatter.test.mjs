@@ -11,7 +11,16 @@ async function importFormatter() {
   await fs.mkdir(path.join(tempDir, 'content', 'utils'), { recursive: true });
   await fs.mkdir(path.join(tempDir, 'content', 'lib'), { recursive: true });
   await fs.symlink(path.resolve('node_modules'), path.join(tempDir, 'node_modules'), 'dir');
+  await fs.symlink(path.resolve('packages'), path.join(tempDir, 'packages'), 'dir');
   await fs.writeFile(path.join(tempDir, 'package.json'), '{"type":"module"}');
+  await fs.copyFile(
+    path.resolve('content/utils/image-inliner.js'),
+    path.join(tempDir, 'content', 'utils', 'image-inliner.js'),
+  );
+  await fs.copyFile(
+    path.resolve('content/utils/logger.js'),
+    path.join(tempDir, 'content', 'utils', 'logger.js'),
+  );
   await fs.copyFile(
     path.resolve('content/formatters/base.js'),
     path.join(tempDir, 'content', 'formatters', 'base.js'),

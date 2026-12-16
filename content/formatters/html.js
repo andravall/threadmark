@@ -1,3 +1,4 @@
+import * as OFFLINE_ASSETS from '../lib/assets.js';
 import {
   ExportFormatter,
   getMessageNumbers,
@@ -10,11 +11,35 @@ import {
   getOmittedAttachmentsSuffix,
 } from './base.js';
 import { sanitizeHtml } from '../utils/sanitizer.js';
-import { katexCss, katexJs, autoRenderJs, prismCss, prismJs } from '../lib/assets.js';
 
-export class HtmlFormatter extends ExportFormatter {
-  format(conversation, options = {}) {
-    const { title, messages } = conversation;
+import { protectCodeTokens, restoreCodeTokens } from '../../packages/decant-core/utils/widget-cleaner.js';
+
+function sanitizeImageMarkdownTag(mdText) {
+  return mdText.replace(/<Image\s+([^>]*?)(?:\/>|>(?:\s*<\/Image>)?)/gi, (match, attrsStr) => {
+    const altMatch = attrsStr.match(/alt="([^"]*)"/i) || attrsStr.match(/alt='([^']*)'/i);
+    const captionMatch =
+      attrsStr.match(/caption="([^"]*)"/i) || attrsStr.match(/caption='([^']*)'/i);
+    const srcMatch = attrsStr.match(/src="([^"]*)"/i) || attrsStr.match(/src='([^']*)'/i);
+    const src = srcMatch ? srcMatch[1] : '';
+    const rawAlt = altMatch ? altMatch[1] : captionMatch ? captionMatch[1] : 'Image';
+    const alt = rawAlt.replace(/\\/g, '\\\\').replace(/\[/g, '\\[').replace(/\]/g, '\\]');
+    if (src && /^(?:https?:|data:image|blob:|\/|\.\/)/i.test(src)) {
+      return `\n\n![${alt}](${src})\n\n`;
+    }
+    return '';
+  });
+}
+
+/**
+ * @param {any} conversation
+ * @param {Record<string, any>} [options={}]
+ * @param {{ katexCss?: string, prismCss?: string, katexJs?: string, autoRenderJs?: string, prismJs?: string } | null} [offlineAssets=null]
+ * @returns {string}
+ */
+export function formatHtmlDocument(conversation, options = {}, offlineAssets = null) {
+    if (!conversation) return '';
+    const { title } = conversation;
+    const messages = Array.isArray(conversation.messages) ? conversation.messages : [];
     const now = new Date();
     const formattedDate = `${now.getMonth() + 1}/${now.getDate()}/${now.getFullYear()} ${now.toLocaleTimeString('en-US', { hour12: false })}`;
 
@@ -96,7 +121,7 @@ export class HtmlFormatter extends ExportFormatter {
         <div id="msg-card-${idx}" class="message-card ${roleClass}">
           <div class="message-header">
             <div class="message-header-info">
-              <div class="message-avatar">${avatarText}</div>
+              <div class="message-avatar">${escapeHtml(avatarText)}</div>
               <span>${escapeHtml(displayName)}</span>
               ${dateBadge}
             </div>
@@ -113,19 +138,20 @@ export class HtmlFormatter extends ExportFormatter {
           })
           .join('\n');
 
-    const katexHeaders = `
+    const katexHeaders = offlineAssets
+      ? `
   <style>
-${katexCss}
-${prismCss}
+${offlineAssets.katexCss || ''}
+${offlineAssets.prismCss || ''}
   </style>
   <script>
-${katexJs}
+${offlineAssets.katexJs || ''}
   </script>
   <script>
-${autoRenderJs}
+${offlineAssets.autoRenderJs || ''}
   </script>
   <script>
-${prismJs}
+${offlineAssets.prismJs || ''}
   </script>
   <script>
     function renderMath() {
@@ -147,7 +173,8 @@ ${prismJs}
       renderMath();
     }
   </script>
-    `;
+    `
+      : '';
 
     return `<!DOCTYPE html>
 <html lang="en"${themeAttr}>
@@ -156,8 +183,6 @@ ${prismJs}
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>${escapeHtml(title || 'AI Chat Export')}</title>
   <style>
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@600;700&family=Fira+Code:wght@400;500&display=swap');
-
     :root, [data-theme="modern-light"] {
       --bg-app: #f8fafc;
       --bg-card: #ffffff;
@@ -188,6 +213,25 @@ ${prismJs}
       --code-text: #f8fafc;
       --code-header-bg: #0f172a;
       --scrollbar-thumb: #475569;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme]) {
+        --bg-app: #0f172a;
+        --bg-card: #1e293b;
+        --bg-bubble-user: #334155;
+        --bg-bubble-ai: #1e293b;
+        --text-primary: #f8fafc;
+        --text-secondary: #94a3b8;
+        --accent: #6366f1;
+        --accent-light: #312e81;
+        --border: #334155;
+        --code-bg: #020617;
+        --code-text: #f8fafc;
+        --code-header-bg: #0f172a;
+        --scrollbar-thumb: #475569;
+        color-scheme: dark;
+      }
     }
 
     [data-theme="github-light"] {
@@ -244,7 +288,7 @@ ${prismJs}
       --bg-bubble-user: #44475a;
       --bg-bubble-ai: #343746;
       --text-primary: #f8f8f2;
-      --text-secondary: #6272a4;
+      --text-secondary: #9aa5ce;
       --accent: #bd93f9;
       --accent-light: #3b2d54;
       --border: #44475a;
@@ -259,13 +303,13 @@ ${prismJs}
       --bg-card: #eee8d5;
       --bg-bubble-user: #eee8d5;
       --bg-bubble-ai: #fdf6e3;
-      --text-primary: #657b83;
-      --text-secondary: #93a1a1;
+      --text-primary: #3b4b52;
+      --text-secondary: #586e75;
       --accent: #268bd2;
       --accent-light: #e0f2fe;
       --border: #d3cbb7;
       --code-bg: #073642;
-      --code-text: #839496;
+      --code-text: #93a1a1;
       --code-header-bg: #002b36;
       --scrollbar-thumb: #93a1a1;
     }
@@ -275,8 +319,8 @@ ${prismJs}
       --bg-card: #073642;
       --bg-bubble-user: #073642;
       --bg-bubble-ai: #002b36;
-      --text-primary: #839496;
-      --text-secondary: #586e75;
+      --text-primary: #a3b8ba;
+      --text-secondary: #839496;
       --accent: #2ab7ca;
       --accent-light: #0d3b46;
       --border: #095264;
@@ -308,7 +352,7 @@ ${prismJs}
       --bg-bubble-user: #3e3d32;
       --bg-bubble-ai: #34352f;
       --text-primary: #f8f8f2;
-      --text-secondary: #75715e;
+      --text-secondary: #a6a28c;
       --accent: #a6e22e;
       --accent-light: #3e3d32;
       --border: #49483e;
@@ -350,30 +394,42 @@ ${prismJs}
       --scrollbar-thumb: #665c54;
     }
 
+    [data-theme="modern-dark"], [data-theme="dark"],
+    [data-theme="github-dark"], [data-theme="nord"],
+    [data-theme="dracula"], [data-theme="solarized-dark"],
+    [data-theme="catppuccin"], [data-theme="monokai"],
+    [data-theme="synthwave"], [data-theme="gruvbox"] {
+      color-scheme: dark;
+    }
+
     html, body {
-      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
       background-color: var(--bg-app);
       color: var(--text-primary);
       margin: 0;
       padding: 0;
       min-height: 100vh;
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
       display: flex;
       flex-direction: column;
       align-items: center;
-      transition: background-color 0.3s ease, color 0.3s ease;
+      transition: background-color 0.25s ease, color 0.25s ease;
     }
 
     .container {
       width: 100%;
-      max-width: 800px;
+      max-width: 860px;
       box-sizing: border-box;
-      padding: 2rem 1.5rem;
+      padding: 2.5rem 1.75rem 3.5rem;
     }
 
     header {
       display: flex;
       justify-content: space-between;
-      align-items: center;
+      align-items: flex-start;
+      gap: 1rem;
       margin-bottom: 2rem;
       padding-bottom: 1.5rem;
       border-bottom: 1px solid var(--border);
@@ -386,9 +442,11 @@ ${prismJs}
     }
 
     h1 {
-      font-family: 'Outfit', sans-serif;
-      font-size: 1.75rem;
+      font-family: inherit;
+      font-size: clamp(1.45rem, 2.2vw, 1.95rem);
       font-weight: 700;
+      letter-spacing: -0.025em;
+      line-height: 1.25;
       margin: 0;
     }
 
@@ -537,24 +595,27 @@ ${prismJs}
     }
 
     .message-card {
+      overflow: hidden;
       display: flex;
       flex-direction: column;
-      gap: 0.75rem;
-      padding: 1.25rem 1.5rem;
+      gap: 0.85rem;
+      padding: 1.35rem 1.6rem;
       border-radius: 1rem;
       border: 1px solid var(--border);
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
-      transition: transform 0.2s ease, border-color 0.3s ease, background-color 0.3s ease;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 10px 26px -16px rgba(15, 23, 42, 0.14);
+      transition: transform 0.2s ease, border-color 0.25s ease, box-shadow 0.25s ease, background-color 0.25s ease;
     }
 
     .message-card:hover {
-      transform: translateY(-2px);
+      transform: translateY(-1px);
+      border-color: var(--accent);
     }
 
     .message-card.role-user {
       background-color: var(--bg-bubble-user);
+      box-shadow: inset 3px 0 0 var(--accent), 0 1px 2px rgba(15, 23, 42, 0.04), 0 10px 26px -16px rgba(15, 23, 42, 0.14);
       align-self: flex-end;
-      max-width: 85%;
+      max-width: 86%;
     }
 
     .message-card.role-assistant {
@@ -619,7 +680,7 @@ ${prismJs}
     }
 
     .message-card.role-assistant .message-avatar {
-      background-color: #10b981;
+      background-color: #047857;
       color: white;
     }
 
@@ -676,12 +737,12 @@ ${prismJs}
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding: 0.5rem 1rem;
+      padding: 0.55rem 1rem;
       background-color: var(--code-header-bg);
       border-bottom: 1px solid var(--border);
-      font-family: 'Fira Code', monospace;
+      font-family: 'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       font-size: 0.8rem;
-      color: #94a3b8;
+      color: #cbd5e1;
     }
 
     .code-lang {
@@ -691,7 +752,7 @@ ${prismJs}
     .copy-code-btn {
       background: none;
       border: 1px solid var(--border);
-      color: #94a3b8;
+      color: #cbd5e1;
       padding: 0.25rem 0.5rem;
       border-radius: 0.25rem;
       cursor: pointer;
@@ -701,6 +762,11 @@ ${prismJs}
       align-items: center;
       gap: 0.25rem;
       transition: all 0.2s ease;
+    }
+
+    [data-theme="github-light"] .code-card-header,
+    [data-theme="github-light"] .copy-code-btn {
+      color: var(--text-secondary);
     }
 
     .copy-code-btn:hover {
@@ -718,6 +784,14 @@ ${prismJs}
       overflow-x: auto;
     }
 
+    .code-card pre,
+    .code-card pre[class*="language-"],
+    .code-card code[class*="language-"] {
+      background: transparent !important;
+      text-shadow: none !important;
+      margin: 0;
+    }
+
     code {
       font-family: 'Fira Code', Consolas, Monaco, monospace;
       font-size: 0.875rem;
@@ -731,10 +805,41 @@ ${prismJs}
       font-size: 0.85em;
     }
 
+    tbody tr:nth-child(even) td {
+      background-color: rgba(148, 163, 184, 0.05);
+    }
+
+    .tm-chat-img {
+      max-width: min(100%, 680px);
+      max-height: 680px;
+      width: auto;
+      height: auto;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      box-shadow: 0 8px 24px -12px rgba(15, 23, 42, 0.2);
+      margin: 0.85rem 0;
+      display: block;
+    }
+
+    .tm-img-unavailable {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      padding: 0.65rem 0.9rem;
+      border-radius: 10px;
+      border: 1px dashed var(--border);
+      background-color: var(--bg-app);
+      color: var(--text-secondary);
+      font-size: 0.82rem;
+      margin: 0.65rem 0;
+    }
+
     blockquote {
       margin: 1rem 0;
-      padding-left: 1rem;
+      padding: 0.65rem 1rem;
       border-left: 4px solid var(--accent);
+      background-color: rgba(99, 102, 241, 0.05);
+      border-radius: 0 0.5rem 0.5rem 0;
       color: var(--text-secondary);
       font-style: italic;
     }
@@ -751,7 +856,8 @@ ${prismJs}
     }
 
     h2, h3, h4 {
-      font-family: 'Outfit', sans-serif;
+      font-family: inherit;
+      letter-spacing: -0.015em;
       margin-top: 1.5rem;
       margin-bottom: 0.75rem;
     }
@@ -801,8 +907,17 @@ ${prismJs}
       transition: background-color 0.2s ease;
     }
 
-    [data-theme="dark"] .thinking-block {
-      background-color: rgba(99, 102, 241, 0.06);
+    [data-theme="modern-dark"] .thinking-block,
+    [data-theme="dark"] .thinking-block,
+    [data-theme="github-dark"] .thinking-block,
+    [data-theme="nord"] .thinking-block,
+    [data-theme="dracula"] .thinking-block,
+    [data-theme="solarized-dark"] .thinking-block,
+    [data-theme="catppuccin"] .thinking-block,
+    [data-theme="monokai"] .thinking-block,
+    [data-theme="synthwave"] .thinking-block,
+    [data-theme="gruvbox"] .thinking-block {
+      background-color: rgba(99, 102, 241, 0.08);
     }
 
     .thinking-summary {
@@ -835,14 +950,41 @@ ${prismJs}
     }
 
     /* Prism Syntax Highlighting Tokens (Offline-ready) */
-    .token.comment, .token.prolog, .token.doctype, .token.cdata { color: #64748b; font-style: italic; }
-    .token.punctuation { color: #94a3b8; }
-    .token.property, .token.tag, .token.boolean, .token.number, .token.constant, .token.symbol, .token.deleted { color: #f43f5e; }
-    .token.selector, .token.attr-name, .token.string, .token.char, .token.builtin, .token.inserted { color: #10b981; }
+    .token.comment, .token.prolog, .token.doctype, .token.cdata { color: #94a3b8; font-style: italic; }
+    .token.punctuation { color: #cbd5e1; }
+    .token.property, .token.tag, .token.boolean, .token.number, .token.constant, .token.symbol, .token.deleted { color: #fb7185; }
+    .token.selector, .token.attr-name, .token.string, .token.char, .token.builtin, .token.inserted { color: #34d399; }
     .token.operator, .token.entity, .token.url { color: #38bdf8; }
-    .token.atrule, .token.attr-value, .token.keyword { color: #818cf8; font-weight: 600; }
+    .token.atrule, .token.attr-value, .token.keyword { color: #a5b4fc; font-weight: 600; }
     .token.function, .token.class-name { color: #fbbf24; }
     .token.regex, .token.important, .token.variable { color: #f59e0b; }
+
+    [data-theme="github-light"] .token.comment,
+    [data-theme="github-light"] .token.prolog,
+    [data-theme="github-light"] .token.doctype,
+    [data-theme="github-light"] .token.cdata { color: #57606a; }
+    [data-theme="github-light"] .token.punctuation { color: #1f2328; }
+    [data-theme="github-light"] .token.property,
+    [data-theme="github-light"] .token.tag,
+    [data-theme="github-light"] .token.boolean,
+    [data-theme="github-light"] .token.number,
+    [data-theme="github-light"] .token.constant,
+    [data-theme="github-light"] .token.symbol,
+    [data-theme="github-light"] .token.deleted { color: #0550ae; }
+    [data-theme="github-light"] .token.selector,
+    [data-theme="github-light"] .token.attr-name,
+    [data-theme="github-light"] .token.string,
+    [data-theme="github-light"] .token.char,
+    [data-theme="github-light"] .token.builtin,
+    [data-theme="github-light"] .token.inserted { color: #116329; }
+    [data-theme="github-light"] .token.operator,
+    [data-theme="github-light"] .token.entity,
+    [data-theme="github-light"] .token.url { color: #953800; }
+    [data-theme="github-light"] .token.atrule,
+    [data-theme="github-light"] .token.attr-value,
+    [data-theme="github-light"] .token.keyword { color: #cf222e; }
+    [data-theme="github-light"] .token.function,
+    [data-theme="github-light"] .token.class-name { color: #8250df; }
 
     .export-footer {
       margin-top: 3rem;
@@ -872,6 +1014,7 @@ ${prismJs}
         background: var(--bg-app);
       }
       html, body {
+        display: block !important;
         background-color: var(--bg-app) !important;
         color: var(--text-primary) !important;
         width: 100% !important;
@@ -879,6 +1022,9 @@ ${prismJs}
         padding: 0 !important;
         -webkit-print-color-adjust: exact !important;
         print-color-adjust: exact !important;
+      }
+      .message-list {
+        display: block !important;
       }
       .container {
         padding: 0 !important;
@@ -914,7 +1060,7 @@ ${prismJs}
       }
       ${
         options?.pageBreakPerPrompt
-          ? `.message-card.role-user:not(:first-of-type) {
+          ? `.message-card.role-user ~ .message-card.role-user {
         page-break-before: always !important;
         break-before: page !important;
       }`
@@ -1025,7 +1171,7 @@ ${prismJs}
           <span class="badge">${escapeHtml(platform)}</span>
           <span class="meta-item">Exported: ${formattedDate}</span>
           ${shouldIncludeAttribution(options) ? `<span class="meta-item">Threadmark</span>` : ''}
-          ${link ? `<span class="meta-item"><a href="${escapeHtml(link)}" target="_blank" style="color: inherit;">Original Link</a></span>` : ''}
+          ${link && sanitizeUrl(link, false) ? `<span class="meta-item"><a href="${sanitizeUrl(link, false)}" target="_blank" rel="noopener noreferrer" style="color: inherit;">Original Link</a></span>` : ''}
           ${model ? `<span class="meta-item">Model: ${escapeHtml(model)}</span>` : ''}
           ${method ? `<span class="meta-item">Method: ${escapeHtml(method)}</span>` : ''}
         </div>
@@ -1059,8 +1205,15 @@ ${prismJs}
     }
 
     window.addEventListener('message', (event) => {
+      const sameOrigin =
+        event.origin === window.location.origin && window.location.origin !== 'null';
+      if (event.source !== window.parent && event.source !== window && !sameOrigin) {
+        return;
+      }
       if (event.data && event.data.action === 'setTheme') {
         applyDocumentTheme(event.data.theme);
+      } else if (event.data && event.data.action === 'print') {
+        window.print();
       }
     });
 
@@ -1078,22 +1231,25 @@ ${prismJs}
     });
 
     async function copyCode(button) {
-      const codeBlock = button.closest('.code-card').querySelector('code');
-      const originalBtnText = button.querySelector('span').textContent;
-      
+      const card = button.closest('.code-card');
+      const codeBlock = card ? card.querySelector('code') : null;
+      if (!codeBlock) return;
+      const span = button.querySelector('span');
+      const originalBtnText = span ? span.textContent : 'Copy';
+
       try {
-        await navigator.clipboard.writeText(codeBlock.textContent);
-        button.querySelector('span').textContent = 'Copied!';
+        await navigator.clipboard.writeText(codeBlock.textContent || '');
+        if (span) span.textContent = 'Copied!';
         button.style.borderColor = '#10b981';
         button.style.color = '#10b981';
-        
+
         setTimeout(() => {
-          button.querySelector('span').textContent = originalBtnText;
+          if (span) span.textContent = originalBtnText;
           button.style.borderColor = '';
           button.style.color = '';
         }, 2000);
       } catch (err) {
-        console.error('Failed to copy text: ', err);
+        console.debug('Failed to copy text: ', err);
       }
     }
 
@@ -1117,53 +1273,41 @@ ${prismJs}
           button.style.color = '';
         }, 2000);
       } catch (err) {
-        console.error('Failed to copy message text: ', err);
+        console.debug('Failed to copy message text: ', err);
       }
     }
 
     function highlightFallbackCode() {
-      const kwRegex = new RegExp('\\b(const|let|var|function|return|if|else|for|while|import|export|from|class|extends|async|await|try|catch|def|self|print|public|private|static|void|int|string|boolean|type|interface|struct)\\b', 'g');
-      const strRegex = new RegExp('("([^"\\\\]|\\\\.)*"|\x27([^\x27\\\\]|\\\\.)*\x27)', 'g');
-      const comRegex = new RegExp('//[^\\n]*|/\\*[\\s\\S]*?\\*/|#[^\\n]*', 'g');
-      const numRegex = new RegExp('\\b\\d+(\\.\\d+)?\\b', 'g');
+      const tokenRe = /(&#?\\w+;)|("([^"\\\\]|\\\\.)*"|'([^'\\\\]|\\\\.)*')|(\\/\\/[^\\n]*|\\/\\*[\\s\\S]*?\\*\\/|(?<!&)#[^\\n]*)|(\\b(?:const|let|var|function|return|if|else|for|while|import|export|from|class|extends|async|await|try|catch|def|self|print|public|private|static|void|int|string|boolean|type|interface|struct)\\b)|(\\b\\d+(?:\\.\\d+)?\\b)/g;
 
       document.querySelectorAll('pre code').forEach((codeBlock) => {
-        let html = codeBlock.innerHTML;
+        const html = codeBlock.innerHTML;
         if (html.includes('class="token')) return;
-        html = html
-          .replace(comRegex, '<span class="token comment">$1</span>')
-          .replace(strRegex, (m) => (m.startsWith('<span') ? m : '<span class="token string">' + m + '</span>'))
-          .replace(kwRegex, '<span class="token keyword">$1</span>')
-          .replace(numRegex, '<span class="token number">$1</span>');
-        codeBlock.innerHTML = html;
+        codeBlock.innerHTML = html.replace(
+          tokenRe,
+          (match, entity, str, _s1, _s2, comment, kw, num) => {
+            if (entity) return entity;
+            if (str) return '<span class="token string">' + str + '</span>';
+            if (comment) return '<span class="token comment">' + comment + '</span>';
+            if (kw) return '<span class="token keyword">' + kw + '</span>';
+            if (num) return '<span class="token number">' + num + '</span>';
+            return match;
+          },
+        );
       });
     }
 
     window.addEventListener('DOMContentLoaded', () => {
+      applyDocumentTheme(document.documentElement.getAttribute('data-theme') || 'system');
       if (window.Prism) {
         Prism.highlightAll();
       } else {
         highlightFallbackCode();
       }
     });
-
-    window.addEventListener('message', (event) => {
-      if (event.data && event.data.action === 'print') {
-        window.print();
-      }
-    });
   </script>
 </body>
 </html>`;
-  }
-
-  getFileExtension() {
-    return 'html';
-  }
-
-  getMimeType() {
-    return 'text/html';
-  }
 }
 
 export function escapeHtml(str) {
@@ -1180,8 +1324,18 @@ export function sanitizeUrl(url, isImage = false) {
   if (!url || typeof url !== 'string') return '';
   let trimmed = url.trim().replace(/^<|>$/g, '');
   trimmed = trimmed.replace(/&amp;/g, '&');
+  const normalizedCheck = Array.from(trimmed)
+    .filter((ch) => {
+      const c = ch.charCodeAt(0);
+      return c > 32 && c !== 127;
+    })
+    .join('');
   if (isImage) {
-    if (/^(?:https?:|data:image(?:\/|\\\/)|blob:|\/|\.\/)/i.test(trimmed)) {
+    if (
+      /^(?:https?:|data:image\/(?!svg\+xml\b)[a-z0-9.+-]+(?:;|,)|blob:|\/(?!\/)|\.\/)/i.test(
+        normalizedCheck,
+      )
+    ) {
       return trimmed
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#039;')
@@ -1190,7 +1344,7 @@ export function sanitizeUrl(url, isImage = false) {
     }
     return '';
   }
-  if (/^(?:https?:|mailto:|tel:|#|\/|\.\/)/i.test(trimmed)) {
+  if (/^(?:https?:|mailto:|tel:|#|\/(?!\/)|\.\/)/i.test(normalizedCheck)) {
     return trimmed
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&#039;')
@@ -1205,105 +1359,138 @@ function cleanLatexMath(latex) {
   return latex.replace(/\\\\([a-zA-Z]+)/g, '\\$1').replace(/\\([_\][*])/g, '$1');
 }
 
+function applyInlineEmphasis(escapedText) {
+  let out = escapedText;
+  out = out.replace(/~~(?!\s)(.+?)(?<!\s)~~/g, '<del>$1</del>');
+  out = out.replace(/\*\*(?!\s)(.+?)(?<!\s)\*\*/g, '<strong>$1</strong>');
+  out = out.replace(
+    /(?<![\p{L}\p{N}_\\])___(?!\s)((?:[^_]|(?<!_)_(?!_)|(?<=[\p{L}\p{N}])__+(?=[\p{L}\p{N}]))+?)(?<!\s)___(?!_*[\p{L}\p{N}])/gu,
+    '<strong><em>$1</em></strong>',
+  );
+  out = out.replace(
+    /(?<![\p{L}\p{N}_\\])__(?!\s)((?:[^_]|(?<!_)_(?!_)|(?<=[\p{L}\p{N}])__+(?=[\p{L}\p{N}]))+?)(?<!\s)__(?!_*[\p{L}\p{N}])/gu,
+    '<strong>$1</strong>',
+  );
+  out = out.replace(/(?<!\*)\*(?!\s)(.+?)(?<!\s)\*(?!\*)/g, '<em>$1</em>');
+  out = out.replace(
+    /(?<![\p{L}\p{N}_\\])_(?!\s)((?:[^_]|(?<=[\p{L}\p{N}])_(?!_)|(?<=[\p{L}\p{N}])__+(?=[\p{L}\p{N}]))+?)(?<!\s)_(?!_*[\p{L}\p{N}])/gu,
+    '<em>$1</em>',
+  );
+  return out;
+}
+
+function isLikelyCurrencyMathBody(rawMath) {
+  if (!rawMath || /^\s|\s$/.test(rawMath)) return true;
+  if (/^\d[\d,.\s]*(?:(?:and|to|or|[-–—])\s*\$?\d[\d,.]*)?$/i.test(rawMath.trim())) {
+    return true;
+  }
+  return false;
+}
+
+function escapeMathHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
 function inlineParse(text, mathBlockPlaceholders = null, referenceDefs = null) {
   const placeholders = [];
   let tokenCounter = 0;
 
-  // 1. Extract block math $$...$$ and \[...\]
-  text = text.replace(/\\\[([\s\S]+?)\\\](?!\()/g, (match, math) => {
-    const id = `{{MATHBLOCK${tokenCounter++}}}`;
+  // 1. Extract inline code `...` FIRST (before escape tokenization) so backslashes inside code stay literal
+  text = text.replace(/(`+)([^`\n]+?)\1/g, (match, _ticks, code) => {
+    const id = `@@INLINECODE${tokenCounter++}@@`;
     placeholders.push({
       id,
-      html: `<span class="math-block">$$${cleanLatexMath(math)}$$</span>`,
+      html: `<code>${escapeHtml(code)}</code>`,
+    });
+    return id;
+  });
+
+  // 1b. Preserve explicit <br> tags (e.g., multi-line table cells) outside inline code
+  text = text.replace(/<br\s*\/?>/gi, () => {
+    const id = `@@LINEBREAK${tokenCounter++}@@`;
+    placeholders.push({
+      id,
+      html: '<br>',
+    });
+    return id;
+  });
+
+  // 2. Extract block math $$...$$ and \[...\] BEFORE escape tokenization and HTML-escape < > & so DOMPurify preserves formulas
+  text = text.replace(/\\\[([\s\S]+?)\\\](?!\()/g, (match, math) => {
+    const id = `@@MATHBLOCK${tokenCounter++}@@`;
+    placeholders.push({
+      id,
+      html: `<span class="math-block">$$${escapeMathHtml(cleanLatexMath(math))}$$</span>`,
     });
     return id;
   });
 
   text = text.replace(/\$\$([\s\S]+?)\$\$/g, (match, math) => {
-    const id = `{{MATHBLOCK${tokenCounter++}}}`;
+    const id = `@@MATHBLOCK${tokenCounter++}@@`;
     placeholders.push({
       id,
-      html: `<span class="math-block">$$${cleanLatexMath(math)}$$</span>`,
+      html: `<span class="math-block">$$${escapeMathHtml(cleanLatexMath(math))}$$</span>`,
     });
     return id;
   });
 
-  // 2. Extract inline math $...$ and \(...\)
+  // 3. Extract inline math \(...\) and non-currency $...$ BEFORE escape tokenization
   text = text.replace(/\\\(([\s\S]+?)\\\)(?!\()/g, (match, math) => {
-    const id = `{{MATHINLINE${tokenCounter++}}}`;
+    const id = `@@MATHINLINE${tokenCounter++}@@`;
     placeholders.push({
       id,
-      html: `<span class="math-inline">$${cleanLatexMath(math)}$</span>`,
+      html: `<span class="math-inline">$${escapeMathHtml(cleanLatexMath(math))}$</span>`,
     });
     return id;
   });
 
-  text = text.replace(/\$([^$]+?)\$/g, (match, math) => {
-    const id = `{{MATHINLINE${tokenCounter++}}}`;
+  text = text.replace(/(?<!\\)\$([^$\n]+?)(?<!\\)\$(?!\d)/g, (match, math) => {
+    if (isLikelyCurrencyMathBody(math)) {
+      return match;
+    }
+    const id = `@@MATHINLINE${tokenCounter++}@@`;
     placeholders.push({
       id,
-      html: `<span class="math-inline">$${cleanLatexMath(math)}$</span>`,
+      html: `<span class="math-inline">$${escapeMathHtml(cleanLatexMath(math))}$</span>`,
     });
     return id;
   });
 
-  // 3. Extract inline code `...`
-  text = text.replace(/`([^`]+?)`/g, (match, code) => {
-    const id = `{{INLINECODE${tokenCounter++}}}`;
-    const escapedCode = escapeHtml(code);
-    placeholders.push({
-      id,
-      html: `<code>${escapedCode}</code>`,
-    });
-    return id;
-  });
-
-  // 3.5. Extract backslash escapes to prevent them from being formatted as markdown
+  // 3b. Protect backslash-escaped characters (\$, \*, etc.) in remaining prose
   const escapePlaceholders = [];
-  text = text.replace(/\\([\\`*_#+[\]()!.-])/g, (match, char) => {
-    const id = `{{ESCAPECHAR${tokenCounter++}}}`;
+  text = text.replace(/\\([\\`*_#+[\]()!.$~-])/g, (match, char) => {
+    const id = `@@ESCAPECHAR${tokenCounter++}@@`;
     escapePlaceholders.push({ id, char });
     return id;
   });
 
-  // 4. HTML escape remaining text
-  text = escapeHtml(text);
+  // 4. Extract images & links BEFORE HTML escaping and emphasis so URL underscores never become <em>
+  const restoreEscapesRaw = (raw) => {
+    let val = raw;
+    for (const { id, char } of escapePlaceholders) {
+      val = val.replace(id, () => char);
+    }
+    return val;
+  };
+  const restoreEscapesInLabel = (raw) => escapeHtml(restoreEscapesRaw(raw));
 
-  // 5. Replace bold **...** or __...__ (and bold italic ___...___ first)
-  text = text.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
   text = text.replace(
-    /(?<![\p{L}\p{N}_\\])___(?!\s)((?:[^_]|(?<!_)_(?!_)|(?<=[\p{L}\p{N}])__+(?=[\p{L}\p{N}]))+?)(?<!\s)___(?!_*[\p{L}\p{N}])/gu,
-    '<strong><em>$1</em></strong>',
-  );
-  text = text.replace(
-    /(?<![\p{L}\p{N}_\\])__(?!\s)((?:[^_]|(?<!_)_(?!_)|(?<=[\p{L}\p{N}])__+(?=[\p{L}\p{N}]))+?)(?<!\s)__(?!_*[\p{L}\p{N}])/gu,
-    '<strong>$1</strong>',
-  );
-
-  // 6. Replace italic *...* or _..._
-  // As in CommonMark, underscores inside a word (relatorio_final_v2.pdf, snake_case)
-  // are not emphasis, and emphasis cannot span another delimiter that could open
-  // one, so `_.html and _word_` only emphasises "word". The same applies to __ above,
-  // which may still contain _italic_ words. The alternatives inside each pattern never
-  // match the same text, so an unclosed delimiter fails fast instead of backtracking.
-  text = text.replace(/\*(.*?)\*/g, '<em>$1</em>');
-  text = text.replace(
-    /(?<![\p{L}\p{N}_\\])_(?!\s)((?:[^_]|(?<=[\p{L}\p{N}])_(?!_)|(?<=[\p{L}\p{N}])__+(?=[\p{L}\p{N}]))+?)(?<!\s)_(?!_*[\p{L}\p{N}])/gu,
-    '<em>$1</em>',
-  );
-
-  // 6.5 Replace images ![alt](url)
-  text = text.replace(
-    /!\[([^\]\n]*)\]\(([^)\s]+(?:\s+["'][^"']*["'])?)\)/g,
-    (match, altText, url) => {
-      const cleanUrl = url.replace(/\s+["'][^"']*["']$/, '').trim();
-      const safeUrl = sanitizeUrl(cleanUrl, true);
+    /!\[([^\]\n]*)\]\(\s*<?([^>\s)]+)>?(?:\s+["'][^"']*["'])?\s*\)/g,
+    (match, altText, rawUrl) => {
+      const safeUrl = sanitizeUrl(restoreEscapesRaw(rawUrl), true);
       if (!safeUrl) return '';
-      return `<img src="${safeUrl}" alt="${altText}" style="max-width: 350px; width: 100%; height: auto; border-radius: 8px; margin: 0.5rem 0; display: block;" />`;
+      const id = `@@IMG${tokenCounter++}@@`;
+      placeholders.push({
+        id,
+        html: `<img src="${safeUrl}" alt="${restoreEscapesInLabel(altText)}" class="tm-chat-img" style="max-width: min(100%, 680px); max-height: 680px; width: auto; height: auto; border-radius: 12px; margin: 0.85rem 0; display: block;" />`,
+      });
+      return id;
     },
   );
 
-  // Reference-style images ![alt][label]
   if (referenceDefs && referenceDefs.size > 0) {
     text = text.replace(/!\[([^\]\n]*)\]\[([^\]\n]*)\]/g, (match, altText, refId) => {
       const key = (refId || altText).trim().toLowerCase();
@@ -1311,48 +1498,68 @@ function inlineParse(text, mathBlockPlaceholders = null, referenceDefs = null) {
       if (url) {
         const safeUrl = sanitizeUrl(url, true);
         if (!safeUrl) return '';
-        return `<img src="${safeUrl}" alt="${altText}" style="max-width: 350px; width: 100%; height: auto; border-radius: 8px; margin: 0.5rem 0; display: block;" />`;
+        const id = `@@IMG${tokenCounter++}@@`;
+        placeholders.push({
+          id,
+          html: `<img src="${safeUrl}" alt="${restoreEscapesInLabel(altText)}" class="tm-chat-img" style="max-width: min(100%, 680px); max-height: 680px; width: auto; height: auto; border-radius: 12px; margin: 0.85rem 0; display: block;" />`,
+        });
+        return id;
       }
       return match;
     });
   }
 
-  // 7. Replace links [text](url)
   text = text.replace(
-    /\[([^\]\n]+)\]\(([^)\s]+(?:\s+["'][^"']*["'])?)\)/g,
-    (match, linkText, url) => {
-      const cleanUrl = url.replace(/\s+["'][^"']*["']$/, '').trim();
-      const safeUrl = sanitizeUrl(cleanUrl, false);
-      if (!safeUrl) return linkText;
-      return `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer">${linkText}</a>`;
+    /\[([^\]\n]+)\]\(\s*<?([^>\s)]+)>?(?:\s+["'][^"']*["'])?\s*\)/g,
+    (match, linkText, rawUrl) => {
+      const safeUrl = sanitizeUrl(restoreEscapesRaw(rawUrl), false);
+      const renderedText = applyInlineEmphasis(restoreEscapesInLabel(linkText));
+      const id = `@@LINK${tokenCounter++}@@`;
+      placeholders.push({
+        id,
+        html: safeUrl
+          ? `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer">${renderedText}</a>`
+          : renderedText,
+      });
+      return id;
     },
   );
 
-  // Reference-style links [text][label]
   if (referenceDefs && referenceDefs.size > 0) {
     text = text.replace(/\[([^\]\n]+)\]\[([^\]\n]*)\]/g, (match, linkText, refId) => {
       const key = (refId || linkText).trim().toLowerCase();
       const url = referenceDefs.get(key);
       if (url) {
         const safeUrl = sanitizeUrl(url, false);
-        if (!safeUrl) return linkText;
-        return `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer">${linkText}</a>`;
+        const renderedText = applyInlineEmphasis(restoreEscapesInLabel(linkText));
+        const id = `@@LINK${tokenCounter++}@@`;
+        placeholders.push({
+          id,
+          html: safeUrl
+            ? `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer">${renderedText}</a>`
+            : renderedText,
+        });
+        return id;
       }
       return match;
     });
   }
 
-  // 8. Restore escape placeholders first
+  // 5. HTML escape remaining prose and apply emphasis (bold/italic/strikethrough)
+  text = applyInlineEmphasis(escapeHtml(text));
+
+  // 6. Restore escape placeholders first (rendered as literal escaped chars)
   escapePlaceholders.forEach(({ id, char }) => {
     text = text.replace(id, () => escapeHtml(char));
   });
 
-  // 9. Restore placeholders
-  placeholders.forEach(({ id, html }) => {
+  // 7. Restore placeholders (inline code, math, images, links)
+  for (let i = placeholders.length - 1; i >= 0; i--) {
+    const { id, html } = placeholders[i];
     text = text.replace(id, () => html);
-  });
+  }
 
-  // 10. Restore outer block math placeholders if present
+  // 8. Restore outer block math placeholders if present
   if (mathBlockPlaceholders && mathBlockPlaceholders.size > 0) {
     for (const [id, mathHtml] of mathBlockPlaceholders.entries()) {
       if (text.includes(id)) {
@@ -1367,10 +1574,13 @@ function inlineParse(text, mathBlockPlaceholders = null, referenceDefs = null) {
 function renderTable(rows, mathBlockPlaceholders = null, referenceDefs = null) {
   if (rows.length === 0) return '';
 
-  const isSeparator = (r) => /^[|\s:-]+$/.test(r);
+  const isSeparator = (r) => /^[|\s:-]+$/.test(r.trim());
 
   const parsedRows = rows.map((r) => {
-    const cells = r.split('|').map((c) => c.trim());
+    const cells = r
+      .trim()
+      .split(/(?<!\\)\|/)
+      .map((c) => c.trim().replace(/\\\|/g, '|'));
     if (cells[0] === '') cells.shift();
     if (cells[cells.length - 1] === '') cells.pop();
     return cells;
@@ -1430,56 +1640,31 @@ function renderTable(rows, mathBlockPlaceholders = null, referenceDefs = null) {
 export function markdownToHtml(mdText) {
   if (!mdText) return '';
 
-  // Process <think>...</think> reasoning blocks into collapsible details
+  // 1. Protect fenced & inline code FIRST so <think>, <Image>, math, and refs inside code stay literal
+  const { masked, placeholders: codePlaceholders } = protectCodeTokens(mdText);
+  mdText = masked;
+
+  // 2. Process <think>...</think> reasoning blocks outside code fences using trusted internal sentinels
+  const thinkOpenSentinel = `@@TM_THINK_OPEN_${Math.random().toString(36).slice(2, 8)}@@`;
+  const thinkCloseSentinel = `@@TM_THINK_CLOSE_${Math.random().toString(36).slice(2, 8)}@@`;
   mdText = mdText.replace(/<think>([\s\S]*?)<\/think>/gi, (match, thinkContent) => {
-    return `\n\n<details class="thinking-block"><summary class="thinking-summary"><svg class="thinking-icon" viewBox="0 0 24 24" width="14" height="14"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm1 14.5h-2v-2h2zm0-4h-2V7h2z"/></svg> Thinking Process</summary><div class="thinking-content">\n\n${thinkContent.trim()}\n\n</div>\n</details>\n\n`;
+    return `\n\n${thinkOpenSentinel}\n\n${thinkContent.trim()}\n\n${thinkCloseSentinel}\n\n`;
   });
 
-  // 1. Protect fenced code blocks (``` ... ``` or ~~~ ... ~~~)
-  const codeBlockPlaceholders = [];
-  let codeBlockCounter = 0;
-  mdText = mdText.replace(/(```[\s\S]*?```|~~~[\s\S]*?~~~)/g, (match) => {
-    const id = `@@HTML_CODE_BLOCK_${codeBlockCounter++}@@`;
-    codeBlockPlaceholders.push({ id, content: match });
-    return id;
-  });
+  // 3. Fallback: normalize XML-style <Image .../> tags outside code blocks
+  mdText = sanitizeImageMarkdownTag(mdText);
 
-  // 2. Protect inline code (`...`)
-  const inlineCodePlaceholders = [];
-  let inlineCodeCounter = 0;
-  mdText = mdText.replace(/`([^`\n]+?)`/g, (match) => {
-    const id = `@@HTML_INLINE_CODE_${inlineCodeCounter++}@@`;
-    inlineCodePlaceholders.push({ id, content: match });
-    return id;
-  });
-
-  // Fallback: normalize XML-style <Image alt="..." caption="..." src="..."/> tags into markdown images
-  // (Runs after code blocks are protected so code samples are not modified)
-  mdText = mdText.replace(/<Image\s+([^>]*?)(?:\/>|>(?:\s*<\/Image>)?)/gi, (match, attrsStr) => {
-    const altMatch = attrsStr.match(/alt="([^"]*)"/i) || attrsStr.match(/alt='([^']*)'/i);
-    const captionMatch =
-      attrsStr.match(/caption="([^"]*)"/i) || attrsStr.match(/caption='([^']*)'/i);
-    const srcMatch = attrsStr.match(/src="([^"]*)"/i) || attrsStr.match(/src='([^']*)'/i);
-    const src = srcMatch ? srcMatch[1] : '';
-    const rawAlt = altMatch ? altMatch[1] : captionMatch ? captionMatch[1] : 'Image';
-    const alt = rawAlt.replace(/\\/g, '\\\\').replace(/\[/g, '\\[').replace(/\]/g, '\\]');
-    if (src && /^(?:https?:|data:image|blob:|\/|\.\/)/i.test(src)) {
-      return `\n\n![${alt}](${src})\n\n`;
-    }
-    return '';
-  });
-
-  // 3. Convert multi-line or bracket display math \[ ... \] or \\[ ... \\] to $$ ... $$
+  // 4. Convert multi-line or bracket display math \[ ... \] or \\[ ... \\] to $$ ... $$
   mdText = mdText.replace(/(?:\\{1,2}\[)([\s\S]+?)(?:\\{1,2}\])(?!\()/g, (match, math) => {
     return `\n\n$$${math}$$\n\n`;
   });
 
-  // 4. Convert inline math \( ... \) or \\( ... \\) to $ ... $
-  mdText = mdText.replace(/(?:\\{1,2}\()([\s\S]+?)(?:\\{1,2}\))(?!\()/g, (match, math) => {
-    return `$${math}$`;
+  // 5. Normalize double-escaped inline math \\( ... \\) to \( ... \) so inlineParse preserves spacing without currency heuristic interference
+  mdText = mdText.replace(/\\\\\(([\s\S]+?)\\\\\)(?!\()/g, (match, math) => {
+    return `\\(${math}\\)`;
   });
 
-  // 5. Pre-extract display math blocks ($$ ... $$) so multi-line equations are preserved as single blocks
+  // 6. Pre-extract display math blocks ($$ ... $$) so multi-line equations are preserved as single blocks
   const mathBlockPlaceholders = new Map();
   let mathBlockCounter = 0;
   mdText = mdText.replace(/\$\$([\s\S]+?)\$\$/g, (match, math, offset, fullText) => {
@@ -1497,25 +1682,15 @@ export function markdownToHtml(mdText) {
     if (isStandalone) {
       const id = `@@HTML_MATH_BLOCK_${mathBlockCounter++}@@`;
       const cleanMath = isMultiLine ? cleanLatexMath(math).trim() : cleanLatexMath(math);
-      mathBlockPlaceholders.set(id, `<span class="math-block">$$${cleanMath}$$</span>`);
+      mathBlockPlaceholders.set(id, `<span class="math-block">$$${escapeMathHtml(cleanMath)}$$</span>`);
       return `\n\n${id}\n\n`;
     }
 
-    // Inline math: convert to $...$ so it does not inject blank lines or break surrounding prose
-    return `$${cleanLatexMath(math)}$`;
+    // Inline math: convert to \(...\) so it does not inject blank lines or trip currency checks
+    return `\\(${cleanLatexMath(math)}\\)`;
   });
 
-  // 6. Restore code blocks
-  for (let i = inlineCodePlaceholders.length - 1; i >= 0; i--) {
-    const { id, content } = inlineCodePlaceholders[i];
-    mdText = mdText.replace(id, () => content);
-  }
-  for (let i = codeBlockPlaceholders.length - 1; i >= 0; i--) {
-    const { id, content } = codeBlockPlaceholders[i];
-    mdText = mdText.replace(id, () => content);
-  }
-
-  // 7. Extract reference link / image definitions: [label]: url or [label]: <url>
+  // 7. Extract reference link / image definitions outside code blocks
   const referenceDefs = new Map();
   mdText = mdText.replace(
     /^\s*\[([^\]]+)\]:\s*<?(\S+?)>?(?:\s+["'(].*?["')])?\s*$/gm,
@@ -1525,6 +1700,9 @@ export function markdownToHtml(mdText) {
     },
   );
 
+  // 8. Restore fenced & inline code before line-by-line block parsing
+  mdText = restoreCodeTokens(mdText, codePlaceholders);
+
   const parseInline = (text) => inlineParse(text, mathBlockPlaceholders, referenceDefs);
 
   const lines = mdText.split(/\r?\n/);
@@ -1533,6 +1711,8 @@ export function markdownToHtml(mdText) {
   let inCodeBlock = false;
   let codeLines = [];
   let codeLang = '';
+  let codeFenceChar = '`';
+  let codeFenceLen = 3;
 
   let inList = false;
   let listType = '';
@@ -1564,6 +1744,8 @@ export function markdownToHtml(mdText) {
       inCodeBlock = false;
       codeLines = [];
       codeLang = '';
+      codeFenceChar = '`';
+      codeFenceLen = 3;
     }
 
     if (inList) {
@@ -1595,38 +1777,49 @@ export function markdownToHtml(mdText) {
     const line = lines[i];
     const trimmed = line.trim();
 
-    if (
-      trimmed.startsWith('<details class="thinking-block">') ||
-      trimmed.startsWith('<summary class="thinking-summary">') ||
-      trimmed.startsWith('<div class="thinking-content">') ||
-      trimmed === '</div>' ||
-      trimmed === '</details>'
-    ) {
+    if (!inCodeBlock && trimmed === thinkOpenSentinel) {
       closeAllBlocks();
-      html += line + '\n';
+      html += `<details class="thinking-block"><summary class="thinking-summary"><svg class="thinking-icon" viewBox="0 0 24 24" width="14" height="14"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm1 14.5h-2v-2h2zm0-4h-2V7h2z"/></svg> Thinking Process</summary><div class="thinking-content">\n`;
       continue;
     }
 
-    if (mathBlockPlaceholders.has(trimmed)) {
+    if (!inCodeBlock && trimmed === thinkCloseSentinel) {
+      closeAllBlocks();
+      html += `</div>\n</details>\n`;
+      continue;
+    }
+
+    if (!inCodeBlock && mathBlockPlaceholders.has(trimmed)) {
       closeAllBlocks();
       html += `<p>${mathBlockPlaceholders.get(trimmed)}</p>\n`;
       continue;
     }
 
-    if (trimmed.startsWith('```')) {
-      if (inCodeBlock) {
+    if (inCodeBlock) {
+      const closeRe =
+        codeFenceChar === '~'
+          ? new RegExp(`^~{${codeFenceLen},}\\s*$`)
+          : new RegExp(`^\`{${codeFenceLen},}\\s*$`);
+      if (closeRe.test(trimmed)) {
         closeAllBlocks();
       } else {
-        closeAllBlocks();
-        inCodeBlock = true;
-        codeLang = trimmed.substring(3).trim().toLowerCase();
+        codeLines.push(line);
       }
       continue;
     }
 
-    if (inCodeBlock) {
-      codeLines.push(line);
-      continue;
+    const fenceOpenMatch = trimmed.match(/^(`{3,}|~{3,})(.*)$/);
+    if (fenceOpenMatch) {
+      const fChar = fenceOpenMatch[1][0];
+      const fInfo = fenceOpenMatch[2] || '';
+      if (fChar !== '`' || !fInfo.includes('`')) {
+        closeAllBlocks();
+        inCodeBlock = true;
+        codeFenceChar = fChar;
+        codeFenceLen = fenceOpenMatch[1].length;
+        codeLang = fInfo.trim().split(/\s+/)[0]?.toLowerCase() || '';
+        continue;
+      }
     }
 
     if (trimmed === '') {
@@ -1659,7 +1852,10 @@ export function markdownToHtml(mdText) {
       continue;
     }
 
-    if (line.startsWith('|') && line.endsWith('|')) {
+    if (
+      (trimmed.startsWith('|') && trimmed.endsWith('|') && trimmed.length > 1) ||
+      (inTable && trimmed.startsWith('|') && trimmed.indexOf('|', 1) !== -1)
+    ) {
       if (!inTable) {
         closeAllBlocks();
         inTable = true;
@@ -1670,8 +1866,8 @@ export function markdownToHtml(mdText) {
       closeAllBlocks();
     }
 
-    const ulMatch = line.match(/^([*\-+])\s+(.*)$/);
-    const olMatch = line.match(/^(\d+)\.\s+(.*)$/);
+    const ulMatch = line.match(/^\s{0,4}([*\-+])\s+(.*)$/);
+    const olMatch = line.match(/^\s{0,4}(\d+)\.\s+(.*)$/);
 
     if (ulMatch) {
       let itemContent = ulMatch[2];
@@ -1729,4 +1925,17 @@ export function markdownToHtml(mdText) {
   closeAllBlocks();
 
   return html;
+}
+
+
+export class HtmlFormatter extends ExportFormatter {
+  format(conversation, options = {}) {
+    return formatHtmlDocument(conversation, options, OFFLINE_ASSETS);
+  }
+  getFileExtension() {
+    return 'html';
+  }
+  getMimeType() {
+    return 'text/html';
+  }
 }

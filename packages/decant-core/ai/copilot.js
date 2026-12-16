@@ -1,62 +1,8 @@
 import { ChatParser } from "./base.js";
 import { convertToMarkdown } from "../utils/html-to-markdown.js";
+import { isCopilotUrl } from "../detection/url.js";
 
-const COPILOT_APP_HOSTS = [
-  "m365.cloud.microsoft",
-  "m365.microsoft.com",
-  "onenote.cloud.microsoft",
-  "word.cloud.microsoft",
-  "excel.cloud.microsoft",
-  "powerpoint.cloud.microsoft",
-  "outlook.cloud.microsoft",
-  "teams.cloud.microsoft",
-  "loop.cloud.microsoft",
-];
-
-const COPILOT_CHAT_PATHS = ["/chat", "/projects", "/copilot"];
-
-export function isCopilotUrl(url) {
-  if (!url || typeof url !== "string") return false;
-
-  let parsed;
-  try {
-    parsed = new URL(url);
-  } catch {
-    return false;
-  }
-
-  const host = parsed.hostname.toLowerCase();
-  const cleanHost = host.startsWith("www.") ? host.slice(4) : host;
-
-  if (
-    cleanHost === "copilot.microsoft.com" ||
-    cleanHost === "copilot.com" ||
-    cleanHost === "copilot.cloud.microsoft" ||
-    cleanHost === "edgeservices.bing.com"
-  ) {
-    return true;
-  }
-
-  if (cleanHost === "bing.com") {
-    return (
-      parsed.pathname === "/chat" ||
-      parsed.pathname.startsWith("/chat/") ||
-      parsed.pathname === "/copilot" ||
-      parsed.pathname.startsWith("/copilot/") ||
-      parsed.pathname === "/copilotsearch" ||
-      parsed.pathname.startsWith("/copilotsearch/")
-    );
-  }
-
-  if (COPILOT_APP_HOSTS.includes(cleanHost)) {
-    return COPILOT_CHAT_PATHS.some(
-      (path) =>
-        parsed.pathname === path || parsed.pathname.startsWith(`${path}/`),
-    );
-  }
-
-  return false;
-}
+export { isCopilotUrl };
 
 export class CopilotParser extends ChatParser {
   name = "Copilot";
@@ -221,19 +167,23 @@ export class CopilotParser extends ChatParser {
           }
         });
 
-      // Standardize code blocks with language labels
+      // Standardize fenced code blocks (only when block actually wraps a code pre/header, not inline <code> chips inside prose)
       clone
-        .querySelectorAll('div.rounded-xl, div[class*="code-block"]')
+        .querySelectorAll('div[class*="code-block"], div.rounded-xl')
         .forEach((block) => {
+          const isExplicitCodeWrapper =
+            String(block.className || "").includes("code-block") ||
+            Boolean(block.querySelector("pre"));
+          if (!isExplicitCodeWrapper) return;
           const langEl = block.querySelector(
             'span.capitalize, [class*="language-"]',
           );
-          const codeEl = block.querySelector("code, pre");
+          const codeEl = block.querySelector("pre code, pre") || block.querySelector("code");
           if (codeEl) {
-            const lang = langEl ? langEl.innerText.trim().toLowerCase() : "";
-            const codeText = codeEl.innerText || codeEl.textContent;
-            const newPre = document.createElement("pre");
-            const newCode = document.createElement("code");
+            const lang = langEl ? (langEl.innerText || langEl.textContent || "").trim().toLowerCase() : "";
+            const codeText = codeEl.innerText || codeEl.textContent || "";
+            const newPre = ownerDoc.createElement("pre");
+            const newCode = ownerDoc.createElement("code");
             if (lang) {
               newCode.className = `language-${lang}`;
             }
@@ -371,7 +321,7 @@ export class CopilotParser extends ChatParser {
         });
         return results;
       } catch (err) {
-        console.warn(
+        console.debug(
           "[AI Exporter] Shadow DOM cib-serp extraction error:",
           err,
         );

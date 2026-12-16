@@ -81,13 +81,15 @@ export function applyPromptTemplate(template, vars) {
 
 export class ContinuationFormatter extends ExportFormatter {
   format(conversation, customInstruction = '', opts = {}) {
-    const { title, messages } = conversation;
+    if (!conversation) return '';
+    const { title } = conversation;
+    const messages = Array.isArray(conversation.messages) ? conversation.messages : [];
     const sourcePlatform = conversation.metadata?.Source || 'AI Platform';
 
     const formattedMessages = messages
       .map((msg) => {
-        const role = msg.role === 'User' ? 'User' : 'Assistant';
-        const cleanedContent = stripEncodedImages(msg.content);
+        const role = msg?.role === 'User' ? 'User' : msg?.role || 'Assistant';
+        const cleanedContent = stripEncodedImages(msg?.content || '');
         return `[${role}]: ${cleanedContent}`;
       })
       .join('\n\n');

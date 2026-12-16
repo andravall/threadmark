@@ -1,6 +1,7 @@
 import { ChatParser } from "./base.js";
 import { convertToMarkdown } from "../utils/html-to-markdown.js";
 import { normalizeLatexMath } from "../utils/latex-math.js";
+import { cleanGenerativeWidgetMarkup } from "../utils/widget-cleaner.js";
 
 const GEMINI_RPC_ID = "hNvQHb";
 const DEFAULT_BARD_PATH = "/_/BardChatUi";
@@ -81,7 +82,7 @@ export class GeminiParser extends ChatParser {
         }
       }
     } catch (e) {
-      console.warn("[Gemini Parser] Error reading global data:", e);
+      console.debug("[Gemini Parser] Error reading global data:", e);
     }
     return null;
   }
@@ -127,7 +128,7 @@ export class GeminiParser extends ChatParser {
           }
         }
       } catch (err) {
-        console.warn(
+        console.debug(
           "[Gemini Parser] API extraction failed, falling back to DOM:",
           err,
         );
@@ -359,7 +360,7 @@ export class GeminiParser extends ChatParser {
         }
       }
     } catch (e) {
-      console.warn(
+      console.debug(
         "[Gemini Parser] Failed to enrich messages with DOM attachments:",
         e,
       );
@@ -603,9 +604,9 @@ export class GeminiParser extends ChatParser {
   stripChipPlaceholders(text) {
     if (typeof text !== "string" || !text) return text;
     const chipPattern =
-      /<?https?:\/\/googleusercontent\.com\/(?:immersive_entry_chip|deep_research_confirmation_content)(?:\/\d*)?>?/;
+      /<?https?:\/\/googleusercontent\.com\/(?:immersive_entry_chip|deep_research_confirmation_content|image_generation_content|map_content|flight_content)(?:\/\d*)?>?/;
     const chipPatternGlobal = new RegExp(chipPattern.source, "g");
-    return text
+    const stripped = text
       .split("\n")
       .filter((line) => {
         if (!chipPattern.test(line)) return true;
@@ -614,6 +615,7 @@ export class GeminiParser extends ChatParser {
       .map((line) => line.replace(chipPatternGlobal, ""))
       .join("\n")
       .replace(/\n{3,}/g, "\n\n");
+    return cleanGenerativeWidgetMarkup(stripped);
   }
 
   getApiCandidates(item) {
@@ -1018,6 +1020,12 @@ export class GeminiParser extends ChatParser {
 
           if (queryTextEl) {
             const clone = queryTextEl.cloneNode(true);
+            const carouselImages = [];
+            clone.querySelectorAll("user-query-file-carousel img").forEach((img) => {
+              const src = (img.getAttribute("src") || "").trim();
+              const alt = (img.getAttribute("alt") || "Uploaded image").replace(/\s+/g, " ").trim();
+              if (src) carouselImages.push(`![${alt}](${src})`);
+            });
             clone
               .querySelectorAll(
                 '.cdk-visually-hidden, [class*="screen-reader"], h5.cdk-visually-hidden, user-query-file-carousel',
@@ -1042,6 +1050,11 @@ export class GeminiParser extends ChatParser {
             // Clean out leading "You said" if still present
             userText = userText.replace(/^You said\s*/i, "").trim();
 
+            if (carouselImages.length > 0) {
+              userText = userText
+                ? `${userText}\n\n${carouselImages.join("\n\n")}`
+                : carouselImages.join("\n\n");
+            }
             if (attachments.length > 0) {
               userText +=
                 `\n\n**Attachments:**\n` +
@@ -1372,7 +1385,7 @@ export class GeminiParser extends ChatParser {
         });
       }
     } catch (error) {
-      console.error("[Gemini Parser] Error extracting immersive panel:", error);
+      console.debug("[Gemini Parser] Error extracting immersive panel:", error);
     }
     return sections;
   }
@@ -1407,7 +1420,7 @@ export class GeminiParser extends ChatParser {
         }
       }
     } catch (error) {
-      console.error("[Gemini Parser] Error extracting panel content:", error);
+      console.debug("[Gemini Parser] Error extracting panel content:", error);
     }
     return sections;
   }

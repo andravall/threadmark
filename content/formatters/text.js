@@ -39,8 +39,8 @@ export function stripEncodedImages(text) {
 export function markdownToPlainText(markdown) {
   if (!markdown || typeof markdown !== 'string') return '';
 
-  // 1. Strip encoded base64 images first to prevent huge payloads
-  let text = stripEncodedImages(markdown);
+  // 1. Strip encoded base64 images first to prevent huge payloads and normalize CRLF
+  let text = stripEncodedImages(markdown).replace(/\r\n?/g, '\n');
 
   // 2. Protect fenced code blocks before stripping HTML-like text.
   const codeBlocks = [];
@@ -181,8 +181,23 @@ export function markdownToPlainText(markdown) {
     return `${t} (${u})`;
   });
 
-  // Normalize reference-style links [text][ref] -> text
-  text = text.replace(/\[([^\\]]+)\]\[[^\\]]*\]/g, '$1');
+  // Extract markdown reference definitions outside protected code before replacing links
+  const refDefs = new Map();
+  text = text.replace(
+    /^\s*\[([^\]]+)\]:\s*<?(\S+?)>?(?:\s+["'(].*?["')])?\s*$/gm,
+    (match, label, url) => {
+      refDefs.set(label.trim().toLowerCase(), url.trim());
+      return '';
+    },
+  );
+
+  // Normalize reference-style links [text][ref] -> text (url) if defined, else text
+  text = text.replace(/\[([^\]]+)\]\[([^\]]*)\]/g, (match, linkText, refId) => {
+    const key = (refId || linkText).trim().toLowerCase();
+    const url = refDefs.get(key);
+    const t = linkText.trim();
+    return url && t !== url ? `${t} (${url})` : t;
+  });
 
   // 4. Strip well-formed HTML tags and comments from remaining prose
   text = stripTags(text);
@@ -242,7 +257,8 @@ export function markdownToPlainText(markdown) {
 export class TextFormatter extends ExportFormatter {
   format(conversation, options = {}) {
     if (!conversation) return '';
-    const { title, messages = [] } = conversation;
+    const { title } = conversation;
+    const messages = Array.isArray(conversation.messages) ? conversation.messages : [];
     const now = new Date();
     const formattedDate = `${now.getMonth() + 1}/${now.getDate()}/${now.getFullYear()} ${now.toLocaleTimeString('en-US', { hour12: false })}`;
 

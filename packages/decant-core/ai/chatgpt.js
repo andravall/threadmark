@@ -2,6 +2,11 @@ import { ChatParser } from "./base.js";
 import { convertToMarkdown } from "../utils/html-to-markdown.js";
 import { normalizeLatexMath } from "../utils/latex-math.js";
 import {
+  cleanGenerativeWidgetMarkup,
+  extractTurnRefIds,
+} from "../utils/widget-cleaner.js";
+import { injectMainWorldHelper } from "../utils/page-helper.js";
+import {
   collectMountedTurnMessages,
   findChatGPTScrollRoot,
   getConversationTurns,
@@ -260,6 +265,157 @@ export function extractSharedConversationFromDom(
   return null;
 }
 
+function collectMessageReferences(msg) {
+  const citeMap = {};
+  const citeByRefId = {};
+  const imageGroupMap = {};
+  const asyncImages = {};
+
+  const registerRefItem = (item, explicitRefId) => {
+    if (!item || typeof item !== "object") return;
+    const url = item.url || item.safe_urls?.[0] || "";
+    const attribution =
+      item.attribution || item.title || item.domain || item.site_name || "";
+    if (!url) return;
+    const ids = [
+      explicitRefId,
+      item.ref_id,
+      item.turn_exchange_id,
+      item.id,
+      ...extractTurnRefIds(item.matched_text || ""),
+    ].filter(Boolean);
+    for (const id of ids) {
+      if (!citeByRefId[id]) {
+        citeByRefId[id] = { attribution: attribution || "Source", url };
+      }
+    }
+  };
+
+  const extractAltMarkdownItems = (altText) => {
+    if (!altText || typeof altText !== "string") return [];
+    const extracted = [];
+    const linkRe = /\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)/g;
+    let m;
+    while ((m = linkRe.exec(altText)) !== null) {
+      extracted.push({ attribution: m[1].trim() || "Source", url: m[2].trim() });
+    }
+    return extracted;
+  };
+
+  const resolveRefCiteItems = (ref) => {
+    if (Array.isArray(ref?.items) && ref.items.length > 0) return ref.items;
+    if (Array.isArray(ref?.fallback_items) && ref.fallback_items.length > 0) {
+      return ref.fallback_items;
+    }
+    if (Array.isArray(ref?.sources) && ref.sources.length > 0) return ref.sources;
+    const altItems = extractAltMarkdownItems(ref?.alt);
+    if (altItems.length > 0) return altItems;
+    if (ref?.url || (Array.isArray(ref?.safe_urls) && ref.safe_urls.length > 0 && ref?.type !== "image_group" && ref?.type !== "async_image" && ref?.type !== "image")) {
+      const url = ref.url || ref.safe_urls?.[0] || "";
+      if (url) {
+        let fallbackAttr = ref.attribution || ref.title || ref.domain || ref.site_name || "";
+        if (!fallbackAttr) {
+          try {
+            fallbackAttr = new URL(url).hostname.replace(/^www\./, "");
+          } catch {
+            fallbackAttr = "Source";
+          }
+        }
+        return [{ attribution: fallbackAttr, url }];
+      }
+    }
+    return [];
+  };
+
+  for (const ref of msg?.metadata?.content_references ?? []) {
+    const refCiteItems = resolveRefCiteItems(ref);
+    if (ref.matched_text) {
+      if (refCiteItems.length > 0) citeMap[ref.matched_text] = refCiteItems;
+      if (
+        ref.type === "image_group" ||
+        ref.matched_text.includes("image_group")
+      ) {
+        imageGroupMap[ref.matched_text] = ref;
+      }
+    }
+
+    const matchedIds = extractTurnRefIds(ref.matched_text || "");
+    if (refCiteItems.length > 0) {
+      const flatRefItems = [];
+      for (const item of refCiteItems) {
+        flatRefItems.push(item);
+        if (Array.isArray(item?.supporting_websites)) {
+          flatRefItems.push(...item.supporting_websites);
+        }
+      }
+      flatRefItems.forEach((item, idx) => {
+        registerRefItem(item, matchedIds[idx] || ref.ref_id);
+      });
+    } else if (ref.url) {
+      registerRefItem(ref, matchedIds[0] || ref.ref_id);
+    }
+
+    if (
+      ref.type === "image_group" ||
+      ref.type === "async_image" ||
+      ref.type === "image" ||
+      Array.isArray(ref.images) ||
+      (Array.isArray(ref.safe_urls) && ref.safe_urls.length > 0)
+    ) {
+      const imgs = Array.isArray(ref.images) ? ref.images : [];
+      for (const imgObj of imgs) {
+        const res = imgObj?.image_result || imgObj || {};
+        const src =
+          res.content_url || res.thumbnail_url || res.original_content_url || "";
+        const q = (
+          imgObj?.image_search_query ||
+          ref.query ||
+          res.title ||
+          ref.alt ||
+          ""
+        )
+          .trim()
+          .toLowerCase();
+        if (src && q && !asyncImages[q]) {
+          asyncImages[q] = { url: src, title: res.title || q };
+        }
+      }
+      if (
+        imgs.length === 0 &&
+        Array.isArray(ref.safe_urls) &&
+        ref.safe_urls.length > 0
+      ) {
+        const q = (ref.query || ref.alt || "").trim().toLowerCase();
+        if (q && !asyncImages[q]) {
+          asyncImages[q] = { url: ref.safe_urls[0], title: ref.alt || q };
+        }
+      }
+      const directImgUrl =
+        ref.content_url || ref.thumbnail_url || ref.original_content_url || "";
+      if (imgs.length === 0 && directImgUrl) {
+        const q = (ref.query || ref.alt || ref.title || "").trim().toLowerCase();
+        if (q && !asyncImages[q]) {
+          asyncImages[q] = { url: directImgUrl, title: ref.alt || ref.title || q };
+        }
+      }
+    }
+  }
+
+  for (const group of msg?.metadata?.search_result_groups ?? []) {
+    for (const entry of group?.entries ?? []) {
+      registerRefItem(
+        {
+          ...entry,
+          attribution: entry?.attribution || group?.domain || entry?.title,
+        },
+        entry?.ref_id || entry?.turn_exchange_id,
+      );
+    }
+  }
+
+  return { citeMap, citeByRefId, imageGroupMap, asyncImages };
+}
+
 function cleanApiPartText(partText) {
   return partText
     .replace(/\u{E0000}[\u{E0000}-\u{E007F}]*/gu, "")
@@ -288,7 +444,9 @@ export function linearizeMessagesArray(apiMessages, includeImages) {
         prevMsg.segments.push(...entry.segments);
       }
       Object.assign(prevMsg.citeMap, entry.citeMap);
+      Object.assign((prevMsg.citeByRefId ||= {}), entry.citeByRefId);
       Object.assign(prevMsg.imageGroupMap, entry.imageGroupMap);
+      Object.assign((prevMsg.asyncImages ||= {}), entry.asyncImages);
       if (entry.timestamp && !prevMsg.timestamp) {
         prevMsg.timestamp = entry.timestamp;
       }
@@ -338,50 +496,63 @@ export function linearizeMessagesArray(apiMessages, includeImages) {
       segments.push({ type: "thought", content: content.content.trim() });
     }
 
-    // Tool invocations (content_type "code", e.g. Deep Research args JSON)
-    // and tool-role messages are not user-visible prose — skip them.
-    if (contentType !== "code" && role !== "tool") {
-      const parts = Array.isArray(content.parts) ? content.parts : [];
-      for (const part of parts) {
-        let partText = "";
-        let isThoughtPart = isThoughtMsg;
-        if (typeof part === "string") {
-          partText = part;
-        } else if (part && typeof part === "object") {
-          if (part.content_type === "text" && typeof part.text === "string") {
-            partText = part.text;
-          } else if (
-            part.content_type === "thought" &&
-            typeof part.text === "string"
-          ) {
-            partText = part.text;
-            isThoughtPart = true;
-          } else if (
-            part.content_type === "audio_transcription" &&
-            typeof part.text === "string"
-          ) {
-            partText = part.text;
-          } else if (
-            includeImages &&
-            part?.content_type === "image_asset_pointer" &&
-            part?.asset_pointer
-          ) {
-            segments.push({
-              type: "image",
-              fileId: part.asset_pointer.split("://")[1],
-            });
-            continue;
-          }
-        }
-        const text = partText ? cleanApiPartText(partText) : "";
-        if (text) {
-          segments.push({
-            type: isThoughtPart ? "thought" : "text",
-            content: text,
-          });
+    // Tool invocations (content_type "code") and tool-role text are not user-visible prose,
+    // EXCEPT image_asset_pointer / image_url from tool outputs (e.g. image_gen) must be preserved.
+    const parts = Array.isArray(content.parts) ? content.parts : [];
+    const allowProseFromMsg = contentType !== "code" && role !== "tool";
+    for (const part of parts) {
+      if (
+        includeImages &&
+        part &&
+        typeof part === "object" &&
+        part.content_type === "image_asset_pointer" &&
+        part.asset_pointer
+      ) {
+        const rawPtr = String(part.asset_pointer);
+        segments.push({
+          type: "image",
+          fileId: rawPtr.includes("://") ? rawPtr.split("://")[1] : rawPtr,
+        });
+        continue;
+      }
+      if (includeImages && part && typeof part === "object" && part.image_url?.url) {
+        segments.push({
+          type: "image",
+          fileId: String(part.image_url.url),
+        });
+        continue;
+      }
+      if (!allowProseFromMsg) continue;
+      let partText = "";
+      let isThoughtPart = isThoughtMsg;
+      if (typeof part === "string") {
+        partText = part;
+      } else if (part && typeof part === "object") {
+        if (part.content_type === "text" && typeof part.text === "string") {
+          partText = part.text;
+        } else if (
+          part.content_type === "thought" &&
+          typeof part.text === "string"
+        ) {
+          partText = part.text;
+          isThoughtPart = true;
+        } else if (
+          part.content_type === "audio_transcription" &&
+          typeof part.text === "string"
+        ) {
+          partText = part.text;
         }
       }
+      const text = partText ? cleanApiPartText(partText) : "";
+      if (text) {
+        segments.push({
+          type: isThoughtPart ? "thought" : "text",
+          content: text,
+        });
+      }
+    }
 
+    if (allowProseFromMsg) {
       // Standalone content.text without parts (plain text / execution
       // output), mirroring the mapping path.
       if (
@@ -446,26 +617,16 @@ export function linearizeMessagesArray(apiMessages, includeImages) {
     const timestamp = msg?.create_time
       ? new Date(msg.create_time * 1000).toLocaleString()
       : null;
-    // Citation / image-group references, mirroring the mapping path.
-    const citeMap = {};
-    const imageGroupMap = {};
-    for (const ref of msg?.metadata?.content_references ?? []) {
-      if (ref.matched_text) {
-        if (ref.items?.length) citeMap[ref.matched_text] = ref.items;
-        if (
-          ref.type === "image_group" ||
-          ref.matched_text.includes("image_group")
-        ) {
-          imageGroupMap[ref.matched_text] = ref;
-        }
-      }
-    }
+    const { citeMap, citeByRefId, imageGroupMap, asyncImages } =
+      collectMessageReferences(msg);
     pushOrMerge(
       {
         role: displayRole,
         segments,
         citeMap,
+        citeByRefId,
         imageGroupMap,
+        asyncImages,
         timestamp,
       },
       isThoughtMsg,
@@ -555,8 +716,8 @@ export function linearize(mapping, includeImages, currentNodeId) {
         if (isToolInvocation) {
           if (!(
             includeImages &&
-            part?.content_type === "image_asset_pointer" &&
-            part?.asset_pointer
+            ((part?.content_type === "image_asset_pointer" && part?.asset_pointer) ||
+              part?.image_url?.url)
           )) {
             continue;
           }
@@ -583,6 +744,27 @@ export function linearize(mapping, includeImages, currentNodeId) {
           }
         }
 
+        if (
+          includeImages &&
+          part &&
+          typeof part === "object" &&
+          part.content_type === "image_asset_pointer" &&
+          part.asset_pointer
+        ) {
+          const rawPtr = String(part.asset_pointer);
+          segments.push({
+            type: "image",
+            fileId: rawPtr.includes("://") ? rawPtr.split("://")[1] : rawPtr,
+          });
+          continue;
+        }
+        if (includeImages && part && typeof part === "object" && part.image_url?.url) {
+          segments.push({
+            type: "image",
+            fileId: String(part.image_url.url),
+          });
+          continue;
+        }
         if (partText && role !== "tool") {
           const text = partText
             .replace(/\u{E0000}[\u{E0000}-\u{E007F}]*/gu, "")
@@ -595,15 +777,6 @@ export function linearize(mapping, includeImages, currentNodeId) {
               segments.push({ type: "text", content: text });
             }
           }
-        } else if (
-          includeImages &&
-          part?.content_type === "image_asset_pointer" &&
-          part?.asset_pointer
-        ) {
-          segments.push({
-            type: "image",
-            fileId: part.asset_pointer.split("://")[1],
-          });
         }
       }
 
@@ -615,7 +788,8 @@ export function linearize(mapping, includeImages, currentNodeId) {
         typeof msg.content?.text === "string" &&
         msg.content.text.trim() &&
         parts.length === 0 &&
-        msg.content?.content_type !== "code"
+        msg.content?.content_type !== "code" &&
+        role !== "tool"
       ) {
         segments.push({ type: "text", content: msg.content.text.trim() });
       }
@@ -642,8 +816,7 @@ export function linearize(mapping, includeImages, currentNodeId) {
 
       // Handle reasoning recap
       if (
-        (msg.content?.content_type === "reasoning_recap" ||
-          msg.content?.content) &&
+        msg.content?.content_type === "reasoning_recap" &&
         typeof msg.content.content === "string" &&
         msg.content.content.trim()
       ) {
@@ -658,8 +831,11 @@ export function linearize(mapping, includeImages, currentNodeId) {
         try {
           const widget =
             typeof widgetRaw === "string" ? JSON.parse(widgetRaw) : widgetRaw;
+          const reportParts = Array.isArray(widget.report_message?.content?.parts)
+            ? widget.report_message.content.parts.filter((p) => typeof p === "string")
+            : [];
           const reportText =
-            widget.report_message?.content?.parts?.[0] || widget.markdown;
+            reportParts.length > 0 ? reportParts.join("\n\n") : widget.markdown;
           const steering = widget.steering_acknowledgement;
           let researchContent = "";
           if (steering) researchContent += `${steering}\n\n`;
@@ -702,19 +878,8 @@ export function linearize(mapping, includeImages, currentNodeId) {
         : null;
 
       if (segments.length) {
-        const citeMap = {};
-        const imageGroupMap = {};
-        for (const ref of msg?.metadata?.content_references ?? []) {
-          if (ref.matched_text) {
-            if (ref.items?.length) citeMap[ref.matched_text] = ref.items;
-            if (
-              ref.type === "image_group" ||
-              ref.matched_text.includes("image_group")
-            ) {
-              imageGroupMap[ref.matched_text] = ref;
-            }
-          }
-        }
+        const { citeMap, citeByRefId, imageGroupMap, asyncImages } =
+          collectMessageReferences(msg);
 
         // If previous message is also ChatGPT, merge segments (thoughts in front, content in back)
         if (
@@ -729,7 +894,9 @@ export function linearize(mapping, includeImages, currentNodeId) {
             prevMsg.segments.push(...segments);
           }
           Object.assign(prevMsg.citeMap, citeMap);
+          Object.assign((prevMsg.citeByRefId ||= {}), citeByRefId);
           Object.assign(prevMsg.imageGroupMap, imageGroupMap);
+          Object.assign((prevMsg.asyncImages ||= {}), asyncImages);
           if (timestamp && !prevMsg.timestamp) {
             prevMsg.timestamp = timestamp;
           }
@@ -738,7 +905,9 @@ export function linearize(mapping, includeImages, currentNodeId) {
             role: displayRole,
             segments,
             citeMap,
+            citeByRefId,
             imageGroupMap,
+            asyncImages,
             timestamp,
           });
         }
@@ -749,90 +918,22 @@ export function linearize(mapping, includeImages, currentNodeId) {
   return messages;
 }
 
-function cleanMarkdownFromApi(text, citeMap, imageGroupMap) {
+function cleanMarkdownFromApi(
+  text,
+  citeMap,
+  imageGroupMap,
+  extraRefs = {},
+  includeImages = true,
+) {
   if (!text) return "";
-
-  // 1. Remove specific character ranges (like some PUA ranges)
-  text = text
-    .replace(/\u{E0000}[\u{E0000}-\u{E007F}]*/gu, "")
-    .replace(/citeturn\d+\w*/g, "")
-    .trim();
-
-  // 2. Replace ChatGPT PUA URL annotations: url{label}{href}
-  text = text.replace(
-    /\uE200url\uE202([^\uE202\uE201]+)\uE202([^\uE201]+)\uE201/g,
-    (_, label, href) => `[${label.trim()}](${href.trim()})`,
-  );
-
-  // 3. Replace ChatGPT PUA entity annotations: entity[\"type\",\"name\",...]
-  text = text.replace(/\uE200entity\uE202([^\uE201]+)\uE201/g, (_, json) => {
-    try {
-      const arr = JSON.parse(json.replace(/\\"/g, '"'));
-      const name = Array.isArray(arr) && arr[1] ? arr[1] : json;
-      return name;
-    } catch {
-      return json;
-    }
+  const cleaned = cleanGenerativeWidgetMarkup(text, {
+    citeMap,
+    imageGroupMap,
+    citeByRefId: extraRefs?.citeByRefId,
+    asyncImages: extraRefs?.asyncImages,
+    includeImages,
   });
-
-  // 3.5. Clean/replace ChatGPT PUA image_group annotations: image_group{json}
-  text = text.replace(/\uE200image_group\uE202[^\uE201]+\uE201/g, (match) => {
-    const ref = imageGroupMap?.[match];
-    if (ref) {
-      if (Array.isArray(ref.images) && ref.images.length > 0) {
-        const markdownImgs = ref.images
-          .map((imgObj) => {
-            const res = imgObj.image_result || {};
-            const title = res.title || imgObj.image_search_query || "Image";
-            const src =
-              res.content_url || res.thumbnail_url || res.original_content_url;
-            if (src) {
-              return `![${title}](${src})`;
-            }
-            return "";
-          })
-          .filter(Boolean);
-        if (markdownImgs.length > 0) {
-          return "\n\n" + markdownImgs.join("\n\n") + "\n\n";
-        }
-      }
-      if (
-        ref.safe_urls &&
-        Array.isArray(ref.safe_urls) &&
-        ref.safe_urls.length > 0
-      ) {
-        return (
-          "\n\n" +
-          ref.safe_urls
-            .map((url, i) => `![Image ${i + 1}](${url})`)
-            .join("\n\n") +
-          "\n\n"
-        );
-      }
-      if (ref.alt) {
-        return "\n\n" + ref.alt + "\n\n";
-      }
-    }
-    return "";
-  });
-
-  // 4. Replace ChatGPT PUA cite annotations
-  text = text.replace(
-    /\uE200cite(?:\uE202[^\uE202\uE201]+)+\uE201/g,
-    (match) => {
-      const items = citeMap?.[match] ?? [];
-      if (!items.length) return "";
-      const formatted = items.map((item) => {
-        const label = item.attribution || item.title || "Source";
-        return `[${label}](${item.url})`;
-      });
-      return ` (${formatted.join(", ")})`;
-    },
-  );
-
-  text = normalizeLatexMath(text);
-
-  return text;
+  return normalizeLatexMath(cleaned);
 }
 
 export class ChatGPTParser extends ChatParser {
@@ -1001,18 +1102,37 @@ export class ChatGPTParser extends ChatParser {
   extractImages(container) {
     const seenSrcs = new Set();
     const capturedImages = [];
+    if (!container || typeof container.querySelectorAll !== "function") {
+      return capturedImages;
+    }
 
-    container.querySelectorAll?.("img").forEach((img) => {
-      const src = img.getAttribute("src");
-      const alt = img.getAttribute("alt") || "Image";
+    container.querySelectorAll("img").forEach((img) => {
+      const src = (img.getAttribute("src") || "").trim();
+      if (!src || seenSrcs.has(src)) return;
+
+      const alt = (img.getAttribute("alt") || "Image").replace(/\s+/g, " ").trim() || "Image";
+      const widthAttr = Number(img.getAttribute("width") || img.width || 0);
+      const heightAttr = Number(img.getAttribute("height") || img.height || 0);
+      const isTinyIcon =
+        (widthAttr > 0 && widthAttr <= 48) ||
+        (heightAttr > 0 && heightAttr <= 48) ||
+        img.getAttribute("aria-hidden") === "true" ||
+        /\bavatar\b/i.test(alt) ||
+        Boolean(img.closest?.('[data-testid*="avatar"], [data-testid*="icon"], .favicon'));
+      if (isTinyIcon) return;
+
       const isContentImage =
-        src?.includes("backend-api") ||
-        src?.includes("files") ||
-        src?.startsWith("blob:") ||
+        src.includes("oaiusercontent.com") ||
+        src.includes("images.openai.com") ||
+        src.includes("backend-api") ||
+        src.includes("estuary") ||
+        src.includes("files") ||
+        src.startsWith("blob:") ||
+        src.startsWith("data:image/") ||
         alt.includes("Uploaded") ||
         alt.includes("Generated");
 
-      if (src && !seenSrcs.has(src) && isContentImage) {
+      if (isContentImage) {
         seenSrcs.add(src);
         capturedImages.push(`![${alt}](${src})`);
       }
@@ -1036,7 +1156,7 @@ export class ChatGPTParser extends ChatParser {
       attachmentLines.push("");
     });
 
-    if (capturedImages.length > 0) {
+    if (capturedImages && capturedImages.length > 0) {
       if (attachmentLines.length > 0) attachmentLines.push("");
       attachmentLines.push("**Images:**");
       capturedImages.forEach((image) => attachmentLines.push(`- ${image}`));
@@ -1079,28 +1199,35 @@ export class ChatGPTParser extends ChatParser {
           let caption = "Image";
           const ariaLabel = button.getAttribute("aria-label") || "";
           if (ariaLabel.toLowerCase().includes("open image details for")) {
-            caption = ariaLabel
-              .replace(/^Open image details for\s*/i, "")
-              .trim();
+            caption = ariaLabel.replace(/^Open image details for\s*/i, "");
           } else if (
             img.getAttribute("alt") &&
             !img.getAttribute("alt").startsWith("http")
           ) {
-            caption = img.getAttribute("alt").trim();
+            caption = img.getAttribute("alt");
           }
+          caption = caption.replace(/\s+/g, " ").trim() || "Image";
 
           const alt = img.getAttribute("alt") || "";
           const src = img.getAttribute("src") || "";
           const imageUrl =
             alt.startsWith("http://") || alt.startsWith("https://") ? alt : src;
 
-          if (imageUrl) {
+          if (imageUrl && button.parentNode) {
             const newImg = clone.ownerDocument.createElement("img");
             newImg.setAttribute("src", imageUrl);
             newImg.setAttribute("alt", caption);
             button.parentNode.replaceChild(newImg, button);
           }
         });
+
+        clone
+          .querySelectorAll("span.text-xs")
+          .forEach((span) => {
+            if (/^\d+$/.test((span.textContent || "").trim()) && span.parentElement?.querySelector?.("img")) {
+              span.remove();
+            }
+          });
 
         clone
           .querySelectorAll(
@@ -1155,6 +1282,81 @@ export class ChatGPTParser extends ChatParser {
       .map(({ role, content }) => ({ role, content }));
   }
 
+  reconcileDomImages(apiResult) {
+    if (
+      !apiResult ||
+      !Array.isArray(apiResult.messages) ||
+      typeof document === "undefined"
+    ) {
+      return apiResult;
+    }
+    const turns = getConversationTurns(document);
+    if (!turns || turns.length === 0) return apiResult;
+
+    const apiImgsTotal = apiResult.messages.reduce(
+      (sum, m) => sum + (m.content.match(/!\[[^\]]*\]\([^)]+\)/g)?.length || 0),
+      0,
+    );
+    const hasUnresolvedPlaceholder = apiResult.messages.some((m) =>
+      /\*\[Image:\s*[^\]]+\]\*/.test(m.content || ""),
+    );
+
+    const domTurns = turns
+      .map((turn) => {
+        const roleEl = this.getRoleElement(turn);
+        const role = this.getMessageRole(turn, roleEl);
+        const imgs = this.extractImages(turn);
+        return { role, imgs };
+      })
+      .filter((t) => t.imgs.length > 0);
+
+    if (domTurns.length === 0) return apiResult;
+    const domImgCount = domTurns.reduce((s, t) => s + t.imgs.length, 0);
+    if (!hasUnresolvedPlaceholder && apiImgsTotal >= domImgCount) {
+      return apiResult;
+    }
+
+    // Match DOM turns carrying images sequentially against matching-role API messages
+    let searchStart = 0;
+    for (const domTurn of domTurns) {
+      let targetIdx = -1;
+      for (let i = searchStart; i < apiResult.messages.length; i++) {
+        if (apiResult.messages[i].role === domTurn.role) {
+          targetIdx = i;
+          searchStart = i + 1;
+          break;
+        }
+      }
+      if (targetIdx === -1) continue;
+      const msg = apiResult.messages[targetIdx];
+      let content = msg.content || "";
+      const remaining = [];
+
+      for (const imgMd of domTurn.imgs) {
+        const match = imgMd.match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
+        if (!match) continue;
+        const [, alt, url] = match;
+        if (content.includes(url)) continue;
+
+        let replacedPlaceholder = false;
+        content = content.replace(/\*\[Image:\s*([^\]]+)\]\*/, (ph, q) => {
+          if (replacedPlaceholder) return ph;
+          replacedPlaceholder = true;
+          return `![${q || alt || "Image"}](${url})`;
+        });
+        if (!replacedPlaceholder) {
+          remaining.push(imgMd);
+        }
+      }
+
+      if (remaining.length > 0) {
+        content = this.appendAttachments(content, [], remaining);
+      }
+      msg.content = content;
+    }
+    return apiResult;
+  }
+
   async extractAllConversationTurns() {
     const turns = getConversationTurns(document);
     if (turns.length === 0) return [];
@@ -1172,27 +1374,42 @@ export class ChatGPTParser extends ChatParser {
     fallbackTitle,
     images = {},
     method = "API",
+    includeImages = true,
   ) {
     const messages = [];
     for (const msg of apiMessages) {
       let content = "";
       let thinking = "";
       for (const seg of msg.segments) {
+        const extraRefs = {
+          citeByRefId: msg.citeByRefId,
+          asyncImages: msg.asyncImages,
+        };
         if (seg.type === "text") {
           content +=
-            cleanMarkdownFromApi(seg.content, msg.citeMap, msg.imageGroupMap) +
-            "\n\n";
+            cleanMarkdownFromApi(
+              seg.content,
+              msg.citeMap,
+              msg.imageGroupMap,
+              extraRefs,
+              includeImages,
+            ) + "\n\n";
         } else if (seg.type === "thought") {
           const thoughtText = cleanMarkdownFromApi(
             seg.content,
             msg.citeMap,
             msg.imageGroupMap,
+            extraRefs,
+            includeImages,
           );
           if (thoughtText) {
             thinking += (thinking ? "\n\n" : "") + thoughtText;
           }
         } else if (seg.type === "image") {
-          const src = images[seg.fileId];
+          const directUrl = /^(?:https?:|data:image\/|\/)/i.test(String(seg.fileId || ""))
+            ? String(seg.fileId)
+            : "";
+          const src = images[seg.fileId] || directUrl;
           if (src) {
             content += `![Image](${src})\n\n`;
           }
@@ -1286,54 +1503,75 @@ export class ChatGPTParser extends ChatParser {
           now - this.lastFetch.timestamp < 20000
         ) {
           result = this.lastFetch.result;
+        } else if (
+          this.inFlightFetch &&
+          this.inFlightFetch.convId === convId &&
+          this.inFlightFetch.includeImages === includeImages
+        ) {
+          result = await this.inFlightFetch.promise;
         } else {
-          if (!document.getElementById("ai-export-chatgpt-helper")) {
-            const script = document.createElement("script");
-            script.src = chrome.runtime.getURL("content/chatgpt_helper.js");
-            script.id = "ai-export-chatgpt-helper";
-            script.onload = function () {
-              this.remove();
-            };
-            (document.head || document.documentElement).appendChild(script);
-            await new Promise((r) => setTimeout(r, 100));
+          const fetchWork = (async () => {
+            const helperReady = await injectMainWorldHelper(
+              "chatgpt",
+              "ai-export-chatgpt-helper",
+              "content/chatgpt_helper.js",
+            );
+            if (!helperReady) {
+              return null;
+            }
+            return await fetchConversation(convId, token, includeImages);
+          })();
+
+          this.inFlightFetch = { convId, includeImages, promise: fetchWork };
+          try {
+            result = await fetchWork;
+          } finally {
+            if (this.inFlightFetch?.promise === fetchWork) {
+              this.inFlightFetch = null;
+            }
           }
 
-          result = await fetchConversation(convId, token, includeImages);
-          this.lastFetch = {
-            convId,
-            includeImages,
-            timestamp: now,
-            result,
-          };
+          if (result) {
+            this.lastFetch = {
+              convId,
+              includeImages,
+              timestamp: Date.now(),
+              result,
+            };
+          }
         }
 
         // The backend returns either the legacy `mapping` tree or the newer
         // `messages` array shape — support both.
         let apiMessages = [];
-        if (result.data.mapping) {
+        if (result?.data?.mapping) {
           apiMessages = linearize(
             result.data.mapping,
             includeImages,
             result.data.current_node,
           );
         }
-        if (apiMessages.length === 0 && Array.isArray(result.data.messages)) {
+        if (apiMessages.length === 0 && Array.isArray(result?.data?.messages)) {
           apiMessages = linearizeMessagesArray(
             result.data.messages,
             includeImages,
           );
         }
-        if (apiMessages.length > 0) {
-          return this.formatApiResult(
+        if (apiMessages.length > 0 && result?.data) {
+          const apiResult = this.formatApiResult(
             result.data,
             apiMessages,
             title,
             result.images,
             "API",
           );
+          if (includeImages && parserMode !== "prefer_api" && typeof document !== "undefined") {
+            this.reconcileDomImages(apiResult);
+          }
+          return apiResult;
         }
       } catch (e) {
-        console.error(
+        console.debug(
           "[AI Exporter] API parse failed, falling back to SSR/DOM:",
           e,
         );
@@ -1348,7 +1586,11 @@ export class ChatGPTParser extends ChatParser {
         sharedData.current_node,
       );
       if (apiMessages.length > 0) {
-        return this.formatApiResult(sharedData, apiMessages, title, {}, "SSR");
+        const ssrResult = this.formatApiResult(sharedData, apiMessages, title, {}, "SSR");
+        if (includeImages && parserMode !== "prefer_api" && typeof document !== "undefined") {
+          this.reconcileDomImages(ssrResult);
+        }
+        return ssrResult;
       }
     }
 

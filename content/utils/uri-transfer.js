@@ -86,10 +86,10 @@ export function buildDraftsUri({ title, content }) {
   return `drafts://x-callback-url/create?${serializeUriParams([['text', fullText]])}`;
 }
 
-export function buildAppUri(target, { title, content, vault }) {
+export function buildAppUri(target, { title, content, vault, useClipboard = false }) {
   switch (target) {
     case 'obsidian':
-      return buildObsidianUri({ title, content, vault });
+      return buildObsidianUri({ title, content, vault, useClipboard });
     case 'logseq':
       return buildLogseqUri({ title, content });
     case 'bear':

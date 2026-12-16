@@ -1,5 +1,11 @@
 import { ChatParser } from "./base.js";
 import { convertToMarkdown } from "../utils/html-to-markdown.js";
+import {
+  cleanGenerativeWidgetMarkup,
+  protectCodeTokens,
+  restoreCodeTokens,
+} from "../utils/widget-cleaner.js";
+import { injectMainWorldHelper } from "../utils/page-helper.js";
 import { pickTimestamp } from "../utils/timestamps.js";
 
 async function getOrganizationId() {
@@ -19,7 +25,7 @@ async function getOrganizationId() {
       return chatOrg ? chatOrg.uuid : orgs[0].uuid;
     }
   } catch (e) {
-    console.error("[AI Exporter] Failed to detect org ID:", e);
+    console.debug("[AI Exporter] Failed to detect org ID:", e);
   }
   return null;
 }
@@ -264,7 +270,7 @@ function collectArtifacts(messages) {
           if (a.content.includes(input.old_str)) {
             a.content = a.content.replace(input.old_str, () => input.new_str);
           } else {
-            console.warn(
+            console.debug(
               `[AI Exporter] Artifact "${a.title || id}": update could not be applied (source text not found).`,
             );
           }
@@ -353,7 +359,7 @@ function extractArtifacts(message, foldedArtifacts = new Map()) {
                   lang = data.language || "text";
                 }
               } catch (e) {
-                console.warn(
+                console.debug(
                   "[AI Exporter] Failed to parse tool use artifact json:",
                   e,
                 );
@@ -482,8 +488,24 @@ function unrollInteractiveElements(root, doc) {
     }
   }
 
-  // Remove any remaining buttons
-  root.querySelectorAll("button").forEach((btn) => btn.remove());
+  // Preserve button-wrapped content images before removing UI buttons
+  root.querySelectorAll("button").forEach((btn) => {
+    const img = btn.querySelector("img");
+    if (img && btn.parentNode) {
+      const src = (img.getAttribute("src") || "").trim();
+      if (src) {
+        const cleanImg = doc.createElement("img");
+        cleanImg.setAttribute("src", src);
+        cleanImg.setAttribute(
+          "alt",
+          (img.getAttribute("alt") || "Image").replace(/\s+/g, " ").trim(),
+        );
+        btn.parentNode.replaceChild(cleanImg, btn);
+        return;
+      }
+    }
+    btn.remove();
+  });
 }
 
 export class ClaudeParser extends ChatParser {
@@ -597,9 +619,13 @@ export class ClaudeParser extends ChatParser {
                     thinkingStr += (thinkingStr ? "\n\n" : "") + thoughtText;
                   }
                 } else if (block.type === "text" && block.text) {
-                  const cleanText = block.text
-                    .replace(/<antArtifact[^>]*>[\s\S]*?<\/antArtifact>/g, "")
-                    .trim();
+                  const { masked, placeholders } = protectCodeTokens(block.text);
+                  const cleanText = restoreCodeTokens(
+                    cleanGenerativeWidgetMarkup(
+                      masked.replace(/<antArtifact\b[^>]*>[\s\S]*?<\/antArtifact>/g, ""),
+                    ),
+                    placeholders,
+                  ).trim();
                   if (cleanText) {
                     contentStr += `${cleanText}\n\n`;
                   }
@@ -678,9 +704,13 @@ export class ClaudeParser extends ChatParser {
                 }
               }
             } else if (message.text) {
-              const cleanText = message.text
-                .replace(/<antArtifact[^>]*>[\s\S]*?<\/antArtifact>/g, "")
-                .trim();
+              const { masked, placeholders } = protectCodeTokens(message.text);
+              const cleanText = restoreCodeTokens(
+                cleanGenerativeWidgetMarkup(
+                  masked.replace(/<antArtifact\b[^>]*>[\s\S]*?<\/antArtifact>/g, ""),
+                ),
+                placeholders,
+              ).trim();
               if (cleanText) {
                 contentStr += `${cleanText}\n\n`;
               }
@@ -817,11 +847,11 @@ export class ClaudeParser extends ChatParser {
             url: currentUrl,
             metadata,
           };
-          console.warn(
+          console.debug(
             "[AI Exporter] Claude API returned temporary or truncated chat tree, falling back to DOM parser",
           );
         } catch (e) {
-          console.error(
+          console.debug(
             "[AI Exporter] Claude API parse failed, falling back to DOM:",
             e,
           );
@@ -830,17 +860,11 @@ export class ClaudeParser extends ChatParser {
     }
 
     // Inject the React reader script if not already injected (DOM Fallback)
-    if (!document.getElementById("ai-export-claude-reader")) {
-      const script = document.createElement("script");
-      script.src = chrome.runtime.getURL("content/claude_react_reader.js");
-      script.id = "ai-export-claude-reader";
-      script.onload = function () {
-        this.remove(); // Clean up script tag
-      };
-      (document.head || document.documentElement).appendChild(script);
-      // Give it a moment to initialize
-      await new Promise((r) => setTimeout(r, 100));
-    }
+    await injectMainWorldHelper(
+      "claude",
+      "ai-export-claude-reader",
+      "content/claude_react_reader.js",
+    );
 
     // Helper to get artifact info
     const getArtifactInfo = (index) => {

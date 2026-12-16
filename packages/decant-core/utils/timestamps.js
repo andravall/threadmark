@@ -35,14 +35,14 @@ export function normalizeTimestamp(value) {
     if (!trimmed) return null;
     if (/^[+-]?\d+(\.\d+)?$/.test(trimmed)) {
       const numeric = Number(trimmed);
-      if (Number.isFinite(numeric)) {
+      if (Number.isFinite(numeric) && Math.abs(numeric) >= 1e9) {
         try {
           return new Date(normalizeEpochToMs(numeric)).toISOString();
         } catch {
           return null;
         }
       }
-      return null;
+      return trimmed;
     }
     return trimmed;
   }

@@ -29,12 +29,19 @@ export function stripImages(content) {
     return id;
   });
 
-  // 1. Remove markdown inline images: ![alt](url)
-  cleaned = cleaned.replace(/!\[[\s\S]*?\]\([\s\S]*?\)/g, '');
+  // 1. Remove markdown multiline base64 data:image URIs first, then standard inline images
+  cleaned = cleaned.replace(
+    /!\[[^\]\r\n]*\]\(\s*data:image\/[a-zA-Z0-9+.-]+;base64,[A-Za-z0-9+/=\s\\]+\)/gi,
+    '',
+  );
+  cleaned = cleaned.replace(
+    /!\[[^\]\r\n]*\]\(\s*(?:<[^>\r\n]+>|(?:[^\s()\r\n]|\([^\s()\r\n]*\))+)(?:\s+(?:"[^"\r\n]*"|'[^'\r\n]*'))?\s*\)/g,
+    '',
+  );
 
   // 1.5. Remove reference-style images: ![alt][label] and ![alt][]
   const strippedRefLabels = new Set();
-  cleaned = cleaned.replace(/!\[([\s\S]*?)\]\[([\s\S]*?)\]/g, (match, alt, refId) => {
+  cleaned = cleaned.replace(/!\[([^\]\r\n]*)\]\[([^\]\r\n]*)\]/g, (match, alt, refId) => {
     const key = (refId || alt).trim().toLowerCase();
     if (key) strippedRefLabels.add(key);
     return '';

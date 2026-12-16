@@ -516,6 +516,71 @@ export default defineBackground(() => {
         return true;
       }
 
+      if (request.action === 'THREADMARK_FETCH_IMAGE') {
+        void (async () => {
+          try {
+            const rawUrl = typeof request.url === 'string' ? request.url.trim() : '';
+            if (!rawUrl || !/^https?:\/\//i.test(rawUrl)) {
+              sendResponse({ ok: false, error: 'Unsupported URL' });
+              return;
+            }
+            const parsed = new URL(rawUrl);
+            const host = parsed.hostname.toLowerCase();
+            if (
+              host === 'localhost' ||
+              host === '127.0.0.1' ||
+              host === '::1' ||
+              host === '0.0.0.0' ||
+              host.endsWith('.local') ||
+              /^10\./.test(host) ||
+              /^192\.168\./.test(host) ||
+              /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
+              /^169\.254\./.test(host)
+            ) {
+              sendResponse({ ok: false, error: 'Blocked private host' });
+              return;
+            }
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 12000);
+            let res;
+            try {
+              res = await fetch(rawUrl, { credentials: 'include', signal: controller.signal });
+            } finally {
+              clearTimeout(timer);
+            }
+            if (!res.ok) {
+              sendResponse({ ok: false, error: `HTTP ${res.status}` });
+              return;
+            }
+            const contentType = (res.headers.get('content-type') || '').toLowerCase();
+            if (contentType.includes('text/html')) {
+              sendResponse({ ok: false, error: 'HTML response rejected' });
+              return;
+            }
+            const buf = new Uint8Array(await res.arrayBuffer());
+            if (buf.byteLength === 0 || buf.byteLength > 8 * 1024 * 1024) {
+              sendResponse({ ok: false, error: 'Image size out of bounds' });
+              return;
+            }
+            let binary = '';
+            const CHUNK = 0x8000;
+            for (let i = 0; i < buf.length; i += CHUNK) {
+              binary += String.fromCharCode(...buf.subarray(i, i + CHUNK));
+            }
+            const mime = contentType.split(';')[0].trim() || 'application/octet-stream';
+            sendResponse({
+              ok: true,
+              dataUrl: `data:${mime};base64,${btoa(binary)}`,
+              mime,
+              bytes: buf.byteLength,
+            });
+          } catch (err) {
+            sendResponse({ ok: false, error: err?.message || 'Fetch failed' });
+          }
+        })();
+        return true;
+      }
+
       if (request.action === 'BATCH_EXPORT_TABS') {
         void (async () => {
           try {

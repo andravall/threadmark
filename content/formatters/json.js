@@ -51,7 +51,9 @@ export class JsonFormatter extends ExportFormatter {
    * @returns {object} Export object conforming to `schemas/export-v1.schema.json`.
    */
   toSchema(conversation, options = {}) {
-    const metadata = conversation.metadata || {};
+    const safeConversation = conversation || {};
+    const metadata = safeConversation.metadata || {};
+    const messages = Array.isArray(safeConversation.messages) ? safeConversation.messages : [];
     const source = metadata.Source || this.platform || 'Unknown';
     const includeTimestamps = shouldIncludeTimestamps(options);
     const includeLink = shouldIncludeLink(options);
@@ -65,15 +67,15 @@ export class JsonFormatter extends ExportFormatter {
       exportedAt: this.exportedAt || new Date().toISOString(),
       source: {
         platform: source,
-        url: includeLink ? resolveConversationLink(conversation, options, this.url) : null,
-        title: conversation.title || 'AI Chat Export',
+        url: includeLink ? resolveConversationLink(safeConversation, options, this.url) : null,
+        title: safeConversation.title || 'AI Chat Export',
       },
-      messages: (conversation.messages || []).map((message, index) => {
+      messages: messages.map((message, index) => {
         const entry = {
           index,
-          role: normalizeRole(message.role),
-          displayRole: message.role || 'Unknown',
-          content: message.content || '',
+          role: normalizeRole(message?.role),
+          displayRole: message?.role || 'Unknown',
+          content: message?.content || '',
         };
         const timestamp = includeTimestamps ? formatMessageTimestamp(message?.timestamp) : null;
         if (timestamp) {
@@ -133,8 +135,28 @@ export function normalizeRole(role) {
     normalized.includes('assistant') ||
     normalized.includes('chatgpt') ||
     normalized.includes('claude') ||
+    normalized.includes('gemini') ||
+    normalized.includes('grok') ||
+    normalized.includes('copilot') ||
+    normalized.includes('meta') ||
+    normalized.includes('google ai') ||
+    normalized.includes('ai studio') ||
+    normalized.includes('notebooklm') ||
+    normalized.includes('z.ai') ||
+    normalized.includes('dola') ||
+    normalized.includes('ernie') ||
+    normalized.includes('character') ||
+    normalized.includes('janitor') ||
+    normalized.includes('poe') ||
+    normalized.includes('you.com') ||
+    normalized.includes('phind') ||
+    normalized.includes('kagi') ||
+    normalized.includes('duck.ai') ||
+    normalized.includes('huggingchat') ||
+    normalized.includes('openrouter') ||
+    normalized.includes('reka') ||
+    normalized === 'pi' ||
     normalized.includes('model') ||
-    normalized.includes('meta ai') ||
     normalized.includes('mistral') ||
     normalized.includes('deepseek') ||
     normalized.includes('qwen') ||

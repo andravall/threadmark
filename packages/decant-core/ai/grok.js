@@ -1,5 +1,7 @@
 import { ChatParser } from "./base.js";
 import { convertToMarkdown } from "../utils/html-to-markdown.js";
+import { normalizeLatexMath } from "../utils/latex-math.js";
+import { cleanGenerativeWidgetMarkup } from "../utils/widget-cleaner.js";
 
 export const GROK_BATCH_SIZE = 20;
 
@@ -45,7 +47,10 @@ export function orderGrokNodes(responseNodes) {
   const parentIds = new Set(
     responseNodes.map((n) => n?.parentResponseId).filter(Boolean),
   );
-  let leaf = responseNodes.find((n) => n && !parentIds.has(n.responseId));
+  const leafCandidates = responseNodes.filter(
+    (n) => n && !parentIds.has(n.responseId),
+  );
+  let leaf = leafCandidates[leafCandidates.length - 1];
   if (!leaf) leaf = responseNodes[responseNodes.length - 1];
   const chain = [];
   const seen = new Set();
@@ -69,7 +74,19 @@ export function formatGrokResponses(responses, orderedIds, fallbackTitle) {
   for (const id of ids) {
     const r = byId.get(id);
     if (!r) continue;
-    const content = (r.message || "").trim();
+    let content = normalizeLatexMath(
+      cleanGenerativeWidgetMarkup(r.message || ""),
+    ).trim();
+    const imgUrls = [
+      ...(Array.isArray(r.generatedImageUrls) ? r.generatedImageUrls : []),
+      ...(Array.isArray(r.imageAttachments) ? r.imageAttachments : []),
+    ]
+      .map((item) => (typeof item === "string" ? item : item?.url || item?.imageUrl || ""))
+      .filter(Boolean);
+    if (imgUrls.length > 0) {
+      const mdImgs = imgUrls.map((u, idx) => `![Generated Image ${idx + 1}](${u})`).join("\n\n");
+      content = content ? `${content}\n\n${mdImgs}` : mdImgs;
+    }
     if (!content) continue;
     const role = r.sender === "human" ? "User" : "Grok";
     const msg = { role, content };
@@ -184,7 +201,7 @@ export class GrokParser extends ChatParser {
           }
         }
       } catch (e) {
-        console.warn(
+        console.debug(
           "[AI Exporter] Grok API fetch failed, falling back to DOM:",
           e,
         );

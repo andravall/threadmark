@@ -52,25 +52,35 @@ export class DolaParser extends ChatParser {
   extractMessageMarkdown(container) {
     const clone = container.cloneNode(true);
     clone
-      .querySelectorAll(
-        '[data-copy-ignore], [data-testid="message_action_bar"], [data-testid="message_attachment_grid"], button',
-      )
+      .querySelectorAll('[data-copy-ignore], [data-testid="message_action_bar"], button')
       .forEach((el) => el.remove());
+
+    const extraImgs = [];
+    clone.querySelectorAll('[data-testid="message_attachment_grid"] img').forEach((img) => {
+      const src = (img.getAttribute('src') || '').trim();
+      const alt = (img.getAttribute('alt') || 'Image').replace(/\s+/g, ' ').trim();
+      if (src) extraImgs.push(`![${alt}](${src})`);
+    });
+    clone.querySelectorAll('[data-testid="message_attachment_grid"]').forEach((el) => el.remove());
 
     const textBlocks = clone.querySelectorAll(
       '[data-testid="message_text_content"]',
     );
+    const parts = [];
     if (textBlocks.length > 0) {
-      const parts = [];
       for (const block of textBlocks) {
         const md = convertToMarkdown(block).trim();
         if (md) parts.push(md);
       }
-      return parts.join("\n\n");
+    } else {
+      const contentEl = clone.querySelector('[data-testid="message_content"]');
+      const md = convertToMarkdown(contentEl || clone).trim();
+      if (md) parts.push(md);
     }
-
-    const contentEl = clone.querySelector('[data-testid="message_content"]');
-    return convertToMarkdown(contentEl || clone).trim();
+    for (const imgMd of extraImgs) {
+      if (!parts.some((p) => p.includes(imgMd))) parts.push(imgMd);
+    }
+    return parts.join('\n\n');
   }
 
   async parse() {

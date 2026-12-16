@@ -1,5 +1,6 @@
 import { normalizeMessageNumbering } from '../formatters/base.js';
 
+export const DEFAULT_INCLUDE_IMAGES = true;
 export const DEFAULT_INCLUDE_ATTRIBUTION = true;
 export const DEFAULT_INCLUDE_LINK = true;
 export const DEFAULT_INCLUDE_THINKING = true;
@@ -42,6 +43,7 @@ export async function getMessageNumberingSetting() {
  */
 export async function getExportOptions(overrides = {}) {
   let theme = DEFAULT_THEME;
+  let includeImages = DEFAULT_INCLUDE_IMAGES;
   let includeAttribution = DEFAULT_INCLUDE_ATTRIBUTION;
   let includeLink = DEFAULT_INCLUDE_LINK;
   let includeThinking = DEFAULT_INCLUDE_THINKING;
@@ -56,6 +58,7 @@ export async function getExportOptions(overrides = {}) {
     if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.sync) {
       const syncData = await chrome.storage.sync.get([
         'theme',
+        'includeImages',
         'includeAttribution',
         'includeLink',
         'includeThinking',
@@ -68,6 +71,9 @@ export async function getExportOptions(overrides = {}) {
       ]);
       if (syncData) {
         if (syncData.theme) theme = syncData.theme;
+        if (syncData.includeImages !== undefined) {
+          includeImages = syncData.includeImages !== false;
+        }
         if (syncData.includeAttribution !== undefined) {
           includeAttribution = syncData.includeAttribution;
         }
@@ -107,6 +113,7 @@ export async function getExportOptions(overrides = {}) {
 
   return {
     theme,
+    includeImages,
     includeAttribution,
     includeLink,
     includeThinking,
@@ -134,6 +141,10 @@ export function applyExportOptionChanges(currentOptions, changes) {
     currentOptions.theme = changes.theme.newValue || DEFAULT_THEME;
     changed = true;
   }
+  if (changes.includeImages) {
+    currentOptions.includeImages = changes.includeImages.newValue !== false;
+    changed = true;
+  }
   if (changes.includeAttribution) {
     currentOptions.includeAttribution = changes.includeAttribution.newValue !== false;
     changed = true;
@@ -156,6 +167,10 @@ export function applyExportOptionChanges(currentOptions, changes) {
   }
   if (changes.pageBreakPerPrompt) {
     currentOptions.pageBreakPerPrompt = changes.pageBreakPerPrompt.newValue === true;
+    changed = true;
+  }
+  if (changes.splitLongPng) {
+    currentOptions.splitLongPng = changes.splitLongPng.newValue !== false;
     changed = true;
   }
   if (changes.includeTimestamps) {

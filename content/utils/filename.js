@@ -167,7 +167,8 @@ export function formatFilename(
   template,
   { platform = 'AI', title = 'Conversation', date = new Date(), doc } = {},
 ) {
-  const now = date instanceof Date ? date : new Date(date || Date.now());
+  const parsedDate = date instanceof Date ? date : new Date(date ?? Date.now());
+  const now = Number.isNaN(parsedDate.getTime()) ? new Date() : parsedDate;
   const yyyy = now.getFullYear();
   const mm = String(now.getMonth() + 1).padStart(2, '0');
   const dd = String(now.getDate()).padStart(2, '0');
@@ -203,12 +204,22 @@ export function formatFilename(
     formatted = formatted.replaceAll(token, val);
   }
 
-  // Remove any remaining illegal filename characters and clean up whitespace
-  const finalFilename = formatted
+  // Remove any remaining illegal/control filename characters and trim Windows-invalid trailing dots/spaces
+  let finalFilename = Array.from(formatted)
+    .filter((ch) => {
+      const code = ch.charCodeAt(0);
+      return code >= 32 && code !== 127;
+    })
+    .join('')
     .replace(/[/\\?%*:|"<>]/g, '')
     .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 200);
+    .replace(/^[.\s]+|[.\s]+$/g, '')
+    .slice(0, 200)
+    .replace(/[.\s]+$/g, '');
+
+  if (/^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/i.test(finalFilename)) {
+    finalFilename = `_${finalFilename}`;
+  }
 
   return finalFilename || `${cleanPlatform} - ${cleanTitle}`;
 }

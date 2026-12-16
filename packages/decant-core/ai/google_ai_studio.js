@@ -63,18 +63,32 @@ function extractModernTurn(turn) {
   );
   if (!hasPromptContent) return null;
 
-  const isThought =
-    turn.classList?.contains("thought-activity-host") ||
-    Boolean(contentRoot.querySelector("ms-thought-chunk"));
+  const thoughtEls = Array.from(contentRoot.querySelectorAll("ms-thought-chunk"));
+  const thoughtText = thoughtEls
+    .map((el) => cleanTurnContent(el))
+    .filter(Boolean)
+    .join("\n\n")
+    .trim();
+
+  const answerClone = contentRoot.cloneNode(true);
+  answerClone.querySelectorAll("ms-thought-chunk").forEach((el) => el.remove());
 
   const textarea =
     turnRole === "User" &&
-    !contentRoot.querySelector("ms-text-chunk, ms-cmark-node")
-      ? contentRoot.querySelector("textarea")
+    !answerClone.querySelector("ms-text-chunk, ms-cmark-node")
+      ? answerClone.querySelector("textarea")
       : null;
-  const text = textarea
+  const answerText = textarea
     ? (textarea.value || textarea.textContent || "").trim()
-    : cleanTurnContent(contentRoot);
+    : cleanTurnContent(answerClone);
+
+  const isThoughtOnly =
+    turn.classList?.contains("thought-activity-host") && !answerText;
+
+  const text =
+    thoughtText && answerText && !isThoughtOnly
+      ? `<think>\n${thoughtText}\n</think>\n\n${answerText}`
+      : answerText || thoughtText;
 
   if (
     !text ||
@@ -88,7 +102,7 @@ function extractModernTurn(turn) {
     key: turn.getAttribute("id") || "",
     role: turnRole === "User" ? "User" : "Google AI Studio",
     content: text,
-    isThought,
+    isThought: isThoughtOnly || (Boolean(thoughtText) && !answerText),
   };
 }
 

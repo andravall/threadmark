@@ -447,7 +447,7 @@ export function isArticleConversation(conversation) {
 export function slugifyHeading(text) {
   return String(text || '')
     .toLowerCase()
-    .replace(/[^\w\s-]/g, '')
+    .replace(/[^\p{L}\p{N}\s_-]/gu, '')
     .trim()
     .replace(/ /g, '-');
 }

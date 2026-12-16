@@ -1,6 +1,7 @@
 import { ChatParser } from "./base.js";
 import { convertToMarkdown } from "../utils/html-to-markdown.js";
 import { normalizeTimestamp } from "../utils/timestamps.js";
+import { normalizeLatexMath } from "../utils/latex-math.js";
 
 function getUserToken() {
   try {
@@ -187,14 +188,39 @@ export function extractDeepSeekMessageContent(msgNode) {
       if (combined) return combined;
     }
 
+    const citeMap = {};
+    for (const f of msgNode.fragments) {
+      if (f && f.type === "SEARCH" && Array.isArray(f.results)) {
+        for (const res of f.results) {
+          if (res?.cite_index != null && res?.url) {
+            citeMap[String(res.cite_index)] = {
+              url: res.url,
+              label: res.site_name || res.title || String(res.cite_index),
+            };
+          }
+        }
+      }
+    }
+
     const wanted = isUser ? "REQUEST" : "RESPONSE";
     const picked = msgNode.fragments.filter((f) => f && f.type === wanted);
-    const fallback = picked.length > 0 ? picked : msgNode.fragments;
-    const text = fallback
+    const fallback =
+      picked.length > 0
+        ? picked
+        : msgNode.fragments.filter(
+            (f) => f && f.type !== "SEARCH" && f.type !== "THINK",
+          );
+    let text = fallback
       .map((f) => (typeof f.content === "string" ? f.content : ""))
       .join("\n\n")
       .trim();
-    if (text) return text;
+    if (text) {
+      text = text.replace(/\[citation:(\d+)\]/g, (m, num) => {
+        const hit = citeMap[num];
+        return hit ? ` ([${hit.label}](${hit.url}))` : "";
+      });
+      return normalizeLatexMath(text);
+    }
   }
   // Legacy shape: top-level content/text fields.
   const legacy = msgNode.content || msgNode.text || "";
@@ -227,10 +253,7 @@ async function fetchDeepSeekFileContent(file) {
       return await res.text();
     }
   } catch (err) {
-    console.warn(
-      `[AI Exporter] Failed to fetch DeepSeek attachment "${file.file_name}":`,
-      err,
-    );
+    console.debug(`[AI Exporter] Failed to fetch DeepSeek attachment "${file.file_name}":`, err);
   } finally {
     if (timeoutId !== null) {
       clearTimeout(timeoutId);
@@ -404,7 +427,7 @@ export class DeepSeekParser extends ChatParser {
         }
       }
     } catch (e) {
-      console.warn(
+      console.debug(
         "[AI Exporter] DeepSeek API fetch failed, falling back to DOM:",
         e,
       );

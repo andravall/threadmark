@@ -70,10 +70,8 @@ export class LumoParser extends ChatParser {
               code.textContent = codeText;
               pre.appendChild(code);
 
-              const parentToReplace =
-                codeBlock.closest(".message-container") || codeBlock;
-              if (parentToReplace && parentToReplace.parentNode) {
-                parentToReplace.parentNode.replaceChild(pre, parentToReplace);
+              if (codeBlock && codeBlock.parentNode) {
+                codeBlock.parentNode.replaceChild(pre, codeBlock);
               }
             }
           });

@@ -1,5 +1,8 @@
 import { ChatParser } from "./base.js";
 import { convertToMarkdown } from "../utils/html-to-markdown.js";
+import { normalizeEpochToMs } from "../utils/timestamps.js";
+import { normalizeLatexMath } from "../utils/latex-math.js";
+import { cleanGenerativeWidgetMarkup } from "../utils/widget-cleaner.js";
 
 export const ZAI_BATCH_SIZE = 20;
 
@@ -53,7 +56,7 @@ export function formatZaiMessage(entry) {
     texts.push(entry.content.trim());
   }
   if (texts.length === 0) return null;
-  let content = texts.join("\n\n");
+  let content = normalizeLatexMath(cleanGenerativeWidgetMarkup(texts.join("\n\n")));
   const reasoning = blocks
     .filter((b) => b && b.type === "reasoning" && typeof b.content === "string")
     .map((b) => b.content.trim())
@@ -68,7 +71,10 @@ export function formatZaiMessage(entry) {
   }
   if (entry.timestamp) {
     try {
-      msg.timestamp = new Date(entry.timestamp * 1000).toISOString();
+      const tsNum = Number(entry.timestamp);
+      msg.timestamp = Number.isFinite(tsNum)
+        ? new Date(normalizeEpochToMs(tsNum)).toISOString()
+        : String(entry.timestamp);
     } catch {
       // Ignore timestamp formatting errors
     }
@@ -168,7 +174,7 @@ export class ZAiParser extends ChatParser {
           }
         }
       } catch (e) {
-        console.warn(
+        console.debug(
           "[AI Exporter] Z.ai API fetch failed, falling back to DOM:",
           e,
         );

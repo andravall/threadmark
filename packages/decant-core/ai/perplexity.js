@@ -49,22 +49,24 @@ export function extractEntrySources(entry) {
 
 export function extractAssistantAnswer(entry) {
   if (!entry) return "";
-  // 1. Check blocks -> plan_block.goals for markdown answer
+  // 1. Collect markdown/answer blocks across blocks[] without aborting on plan headers
   if (Array.isArray(entry.blocks)) {
+    const collected = [];
     for (const b of entry.blocks) {
-      if (b.intended_usage === "plan" && b.plan_block?.goals) {
+      if (b.answer_block?.answer) {
+        collected.push(b.answer_block.answer.trim());
+      } else if (b.markdown_block?.markdown) {
+        collected.push(b.markdown_block.markdown.trim());
+      } else if (b.intended_usage === "plan" && b.plan_block?.goals) {
         for (const g of b.plan_block.goals) {
           if (g.description && g.description.length > 100) {
-            return g.description.trim();
+            collected.push(g.description.trim());
           }
         }
       }
-      if (b.answer_block?.answer) {
-        return b.answer_block.answer.trim();
-      }
-      if (b.markdown_block?.markdown) {
-        return b.markdown_block.markdown.trim();
-      }
+    }
+    if (collected.length > 0) {
+      return collected.filter(Boolean).join("\n\n");
     }
   }
   // 2. Check direct answer or text fields
@@ -339,7 +341,7 @@ export class PerplexityParser extends ChatParser {
             return formatApiResult(apiData, currentUrl, title);
           }
         } catch (err) {
-          console.warn(
+          console.debug(
             "[AI Exporter] Perplexity API fetch failed, falling back to DOM:",
             err,
           );

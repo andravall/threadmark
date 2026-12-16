@@ -425,9 +425,16 @@ select:focus {
   border-color: var(--border-strong);
 }
 
-.primary-btn:disabled,
+.primary-btn:disabled {
+  background: var(--secondary-bg);
+  border-color: var(--border-color);
+  color: var(--text-muted);
+  opacity: 1;
+  cursor: not-allowed;
+}
+
 .secondary-btn:disabled {
-  opacity: 0.5;
+  opacity: 0.55;
   cursor: not-allowed;
 }
 

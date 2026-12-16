@@ -1,5 +1,6 @@
 import { ChatParser } from "./base.js";
 import { convertToMarkdown } from "../utils/html-to-markdown.js";
+import { normalizeLatexMath } from "../utils/latex-math.js";
 
 export function getQwenChatId(url) {
   if (!url) return null;
@@ -38,7 +39,8 @@ function formatAttachments(files) {
     .map((f) => {
       const name = f?.name || f?.filename || f?.file_name || "Attachment";
       const size = f?.size ? ` (${f.size})` : "";
-      return `- **${name}**${size}`;
+      const url = f?.url || f?.file_url || f?.download_url || "";
+      return url ? `- [**${name}**](${url})${size}` : `- **${name}**${size}`;
     })
     .filter(Boolean);
   return lines.length > 0 ? `\n\n**Attachments:**\n${lines.join("\n")}` : "";
@@ -65,7 +67,7 @@ export function formatQwenApiMessage(entry) {
 
       if (part.phase === "think" || part.phase === "thinking_summary") {
         thoughtParts.push(text);
-      } else {
+      } else if (!part.phase || part.phase === "answer") {
         answerParts.push(text);
       }
     }
@@ -74,8 +76,10 @@ export function formatQwenApiMessage(entry) {
       thinking = thoughtParts.join("\n\n");
     }
     if (answerParts.length > 0) {
-      answer = answerParts.join("\n\n");
+      answer = normalizeLatexMath(answerParts.join("\n\n"));
     }
+  } else if (answer) {
+    answer = normalizeLatexMath(answer);
   }
 
   answer = (answer + formatAttachments(entry.files)).trim();
@@ -290,7 +294,7 @@ export class QwenParser extends ChatParser {
           }
         }
       } catch (err) {
-        console.warn(
+        console.debug(
           "[AI Exporter] Qwen API fetch failed, falling back to DOM:",
           err,
         );
